@@ -846,6 +846,26 @@ def convert_hwpx_to_html(
     str
         The generated HTML content.
     """
+    from pyhwpxlib.hwp_compat import ensure_hwpx
+
+    src, is_temp = ensure_hwpx(hwpx_path)
+    try:
+        return _convert_hwpx_to_html(src, output_path, embed_images, title)
+    finally:
+        if is_temp:
+            import os
+            try:
+                os.unlink(src)
+            except OSError:
+                pass
+
+
+def _convert_hwpx_to_html(
+    hwpx_path: str,
+    output_path: str | None = None,
+    embed_images: bool = True,
+    title: str = "HWPX Document",
+) -> str:
     char_styles: dict[str, _CharStyle] = {}
     border_fills: dict[str, dict] = {}
     outline_styles: dict[str, int] = {}

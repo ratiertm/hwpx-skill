@@ -482,6 +482,7 @@ pyhwpxlib reflow-linesegs <file>              # default --mode precise (legacy)
 
 | Version | Highlights |
 |---------|------------|
+| **0.19.0** | HWP 5.0 읽기 — extract_text/markdown/html·HwpxDocument.open·CLI hwpx2html/text가 .hwp 직접 수용 (매직 바이트 판별 → hwp2hwpx 임시 변환, `pip install pyhwpxlib[hwp]`). 벤치 공공 HWP 93건 text 98.6/order 99.7. 한계: HWP 입력의 각주 내용·떠 있는 그림 캡션은 변환 중 유실 |
 | **0.18.6** | 캡션·읽기 순서 — 개체 `<hp:caption>` 텍스트를 `<p class="caption">`으로 출력 (표: side TOP 앞/BOTTOM 뒤, 그림: 이미지 바로 뒤), 떠 있는 그림(treatAsChar=0)은 문단 텍스트 뒤로 이동해 문장이 끊기지 않음. 벤치마크 synthetic 13번 text 0.667→1.000 |
 | **0.18.5** | HTML 제목·각주 — 개요 N/Outline N 스타일 또는 paraPr heading type=OUTLINE 문단을 `<h1>`~`<h6>`로 출력, 각주/미주는 anchor에 `<sup>` 마커 + 문서 끝 `<section class="footnotes">` 목록으로 보존 (기존엔 통째로 누락). 벤치마크 synthetic 제목 0→100%, 각주 0→100% |
 | **0.18.4** | 병합 셀 읽기 수정 — reader·HTML 변환기가 `<hp:cellSpan>` 자식 요소를 읽도록 수정 (기존: tc 속성이라 항상 1). colspan/rowspan이 `extract_html`/`extract_markdown`/`HwpxDocument.open`에 보존, reader `col` 인덱스 교정. 벤치마크 지적 (표 셀 위치 82.5%) 해결 |

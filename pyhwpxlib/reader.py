@@ -119,7 +119,22 @@ class HwpxDocument:
 
     @classmethod
     def open(cls, filepath: str) -> "HwpxDocument":
-        """Open and parse a .hwpx file."""
+        """Open and parse a .hwpx file (HWP 5.x는 자동 변환 후 파싱)."""
+        from pyhwpxlib.hwp_compat import ensure_hwpx
+
+        src, is_temp = ensure_hwpx(filepath)
+        try:
+            return cls._open_hwpx(src)
+        finally:
+            if is_temp:
+                import os
+                try:
+                    os.unlink(src)
+                except OSError:
+                    pass
+
+    @classmethod
+    def _open_hwpx(cls, filepath: str) -> "HwpxDocument":
         doc = cls()
         with zipfile.ZipFile(filepath, "r") as zf:
             # Discover section files

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyhwpxlib"
-version = "0.18.6"
+version = "0.19.0"
 description = "Python library for creating and editing HWPX (Hancom Office) documents without Hancom Office"
 readme = "README.md"
 license = "LicenseRef-PolyForm-Noncommercial-1.0.0 AND Apache-2.0"
@@ -27,11 +27,13 @@ classifiers = [
 dependencies = []
 
 [project.optional-dependencies]
+hwp = ["olefile>=0.46"]
 images = ["Pillow>=9.0"]
 lxml = ["lxml>=4.9"]
 mcp = ["fastmcp>=0.1"]
 preview = ["wasmtime>=20.0", "resvg-py>=0.1", "fonttools>=4.0"]
 all = [
+    "olefile>=0.46",
     "Pillow>=9.0",
     "lxml>=4.9",
     "fastmcp>=0.1",

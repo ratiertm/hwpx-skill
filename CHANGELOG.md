@@ -6,6 +6,39 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## 0.19.0 — 2026-12-24
+
+> **HWP 5.0 read support.** The read paths now accept binary .hwp files
+> directly: `extract_text` / `extract_markdown` / `extract_html` /
+> `HwpxDocument.open` / `convert_hwpx_to_html`, and the CLI
+> `hwpx2html` / `text` subcommands. Install with
+> `pip install pyhwpxlib[hwp]` (adds `olefile`).
+
+### Added
+
+- `pyhwpxlib/hwp_compat.py`: detects HWP 5.x by OLE2 magic bytes (not
+  extension) and converts to a temporary HWPX via the existing
+  `hwp2hwpx` port before parsing; the temp file is removed afterwards.
+  `HwpxDocument.open` and `convert_hwpx_to_html` route through it.
+- New optional dependency extra `hwp = ["olefile>=0.46"]` (also in
+  `all`). Without olefile, HWPX behavior is unchanged and HWP input
+  raises ImportError with install guidance.
+- Tests: `tests/test_hwp_read_support.py` (5 cases; HWP-file cases are
+  gated on `HWP_BENCH_CORPUS`).
+
+### Benchmark (hwp-parser-bench, measured locally)
+
+- Public HWP 93/93 converted without failures: text 98.6 / order 99.7
+  / 123ms (unhwp 98.6, rhwp-python 98.9, kordoc 99.6).
+- Synthetic HWP: tables and headings 100%.
+
+### Known limitations (HWP input only)
+
+- The hwp2hwpx conversion currently converts footnote *settings* but
+  not footnote *contents*, and drops floating-picture captions
+  (synthetic HWP footnotes 0%, `13_floating_caption` text 0.667).
+  HWPX input is unaffected. Planned as a follow-up.
+
 ## 0.18.6 — 2026-12-24
 
 > **Captions + floating-object reading order.** `convert_hwpx_to_html` /
