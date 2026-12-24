@@ -75,6 +75,7 @@ img {{ max-width: 100%; }}
 code {{ background: #f5f5f5; padding: 2px 6px; font-family: 'D2Coding', monospace; }}
 pre {{ background: #f5f5f5; padding: 10px; border: 1px solid #ddd; overflow-x: auto; }}
 blockquote {{ border-left: 3px solid #ccc; padding-left: 10px; color: #666; font-style: italic; }}
+.caption {{ color: #555; font-size: 9pt; text-align: center; margin: 4px 0 12px; }}
 </style>
 </head>
 <body>
@@ -327,9 +328,17 @@ class _HwpxToHtmlConverter:
         """Convert a single <hp:p> element."""
         runs = p_elem.findall(f"{HP}run")
 
-        # Check for table
+        # Check for table (캡션 side=TOP이면 표 앞, 아니면 표 뒤에 캡션)
         for tbl in p_elem.findall(f".//{HP}tbl"):
-            self._convert_table(tbl)
+            caption_html = self._collect_caption_html(tbl)
+            cap_elem = tbl.find(f"{HP}caption")
+            side = cap_elem.get("side", "BOTTOM") if cap_elem is not None else "BOTTOM"
+            if side == "TOP":
+                self.parts.extend(caption_html)
+                self._convert_table(tbl)
+            else:
+                self._convert_table(tbl)
+                self.parts.extend(caption_html)
 
         # Check for shape elements
         for tag_suffix in ("rect", "ellipse", "arc", "polygon", "curve",
@@ -341,9 +350,18 @@ class _HwpxToHtmlConverter:
         for line in p_elem.findall(f".//{HP}line"):
             self._convert_line(line)
 
-        # Check for image (pic)
+        # Check for image (pic): 떠 있는 개체(treatAsChar="0")는 읽기 순서상
+        # 문단 텍스트 뒤로 미루고, 글자처럼 취급(inline)은 기존 위치 유지.
+        # 캡션은 개체 바로 뒤에 출력한다.
+        deferred_pics: list[ET.Element] = []
         for pic in p_elem.findall(f".//{HP}pic"):
-            self._convert_image(pic)
+            pos = pic.find(f"{HP}pos")
+            floating = pos is not None and pos.get("treatAsChar", "1") == "0"
+            if floating:
+                deferred_pics.append(pic)
+            else:
+                self._convert_image(pic)
+                self.parts.extend(self._collect_caption_html(pic))
 
         # Check for equation
         for eq in p_elem.findall(f".//{HP}equation"):
@@ -371,11 +389,8 @@ class _HwpxToHtmlConverter:
 
         # Collect text runs
         text_fragments = self._collect_run_html(runs)
-        if text_fragments:
-            combined = "".join(text_fragments)
-            if not combined.strip():
-                return
-
+        combined = "".join(text_fragments) if text_fragments else ""
+        if combined.strip():
             # Apply highlight if markpen found
             if has_markpen:
                 color = "#FFFF00"
@@ -400,6 +415,11 @@ class _HwpxToHtmlConverter:
                 self.parts.append(f"<h{heading_level}>{combined}</h{heading_level}>")
             else:
                 self.parts.append(f"<p>{combined}</p>")
+
+        # 떠 있는 개체는 문단 텍스트가 끝난 뒤에 (이미지 → 캡션 순)
+        for pic in deferred_pics:
+            self._convert_image(pic)
+            self.parts.extend(self._collect_caption_html(pic))
 
     def _collect_run_html(self, runs: list[ET.Element]) -> list[str]:
         """Collect HTML fragments from paragraph runs, skipping table/shape runs."""
@@ -476,6 +496,23 @@ class _HwpxToHtmlConverter:
             fragments.append(text_html)
 
         return fragments
+
+    def _collect_caption_html(self, elem: ET.Element) -> list[str]:
+        """개체(hp:pic/hp:tbl 등)의 직계 <hp:caption> 텍스트를 <p class="caption">으로."""
+        parts: list[str] = []
+        for caption in elem.findall(f"{HP}caption"):
+            texts = [
+                _escape_html(t)
+                for t in (
+                    _collect_t_text(t_el)
+                    for t_el in caption.findall(f".//{HP}t")
+                )
+                if t
+            ]
+            text = "".join(texts).strip()
+            if text:
+                parts.append(f'<p class="caption">{text}</p>')
+        return parts
 
     def _register_note(self, note: ET.Element) -> str:
         """각주/미주 내용을 수집하고 본문 anchor용 <sup> 마커를 돌려준다."""

@@ -4,7 +4,7 @@ Usage: python -m pyhwpxlib guide
 """
 
 GUIDE = r"""
-# pyhwpxlib v0.18.5 — LLM Quick Reference Guide
+# pyhwpxlib v0.18.6 — LLM Quick Reference Guide
 
 ## Installation
 ```
@@ -444,6 +444,7 @@ confirmation uses `render_to_png`. See `skill/hwpx-form/WORKFLOW.md` Step D.
 
 | Version | Highlights |
 |---------|-----------|
+| **0.18.6** | Caption + reading order — object `<hp:caption>` text now emitted as `<p class="caption">` (tables: side TOP before / BOTTOM after; pictures: right after the image); floating pictures (`treatAsChar="0"`) move after the paragraph text so sentences are not interrupted. HTML converter only. |
 | **0.18.5** | HTML headings + footnotes — outline paragraphs (개요 N / Outline N style, or paraPr heading type=OUTLINE) now render as `<h1>`–`<h6>`; footnotes/endnotes emit inline `<sup>` markers plus a `<section class="footnotes">` list (were dropped). Benchmark synthetic: headings 0→100%, footnotes 0→100%. HTML converter only. |
 | **0.18.4** | Merged-cell read fix — reader & HTML converter now read `<hp:cellSpan>` child element (was: tc attributes, always 1), so colspan/rowspan survive `extract_html`/`extract_markdown`/`HwpxDocument.open`; reader `col` index corrected. Benchmark-reported (table cell position 82.5% → merged headers preserved). |
 | **0.18.3** | MCP entry-point fix — `python -m pyhwpxlib.mcp_server` now works (added missing `__main__.py`). Standard Claude Desktop / Cursor MCP configs work without `.server` suffix. License-doc cleanup. |

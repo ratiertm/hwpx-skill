@@ -6,6 +6,31 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## 0.18.6 — 2026-12-24
+
+> **Captions + floating-object reading order.** `convert_hwpx_to_html` /
+> `extract_html` now keep sentences intact around floating pictures and
+> emit object captions.
+
+### Added
+
+- **Captions**: an object's direct `<hp:caption>` text was dropped.
+  It is now emitted as `<p class="caption">` — for tables before the
+  table when `side="TOP"`, after it otherwise; for pictures right
+  after the image. `.caption` CSS added to the HTML template.
+
+### Fixed
+
+- **Reading order**: a floating picture (`<hp:pos treatAsChar="0">`)
+  anchored mid-paragraph was emitted *before* the paragraph text.
+  Floating pictures (with their captions) now follow the paragraph
+  text, so an anchored-mid-sentence image no longer precedes the
+  sentence it interrupts. Inline pictures (`treatAsChar="1"`) keep
+  their position. Benchmark (hwp-parser-bench) synthetic
+  `13_floating_caption`: text 0.667 → 1.000; with 0.18.4/0.18.5 this
+  completes the gaps the 12-parser benchmark surfaced.
+- New tests: `tests/test_caption_reading_order.py` (5 cases).
+
 ## 0.18.5 — 2026-12-24
 
 > **HTML heading structure + footnotes.** `convert_hwpx_to_html` /
