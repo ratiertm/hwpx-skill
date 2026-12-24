@@ -66,3 +66,14 @@ def test_hwp_footnote_content_preserved():
     assert "행정안전부·과학기술정보통신부 공동 지침" in html
     # 본문도 온전해야 함
     assert "디지털플랫폼정부 실현계획을 발표했다" in html
+
+
+@needs_corpus
+def test_hwp_floating_picture_caption_preserved():
+    """hwp2hwpx가 그림(GSO $pic) 캡션을 <hp:caption>으로 변환한다 (0.19.2)."""
+    html = convert_hwpx_to_html(str(pathlib.Path(_CORPUS) / "13_floating_caption.hwp"))
+    body = html.index("저녁까지 문을 연다")
+    cap = html.index("그림 1. 야간 개관 안내")
+    nxt = html.index("안내문은 입구에 있다")
+    # 캡션은 앵커 문단 뒤, 다음 문단 앞
+    assert body < cap < nxt

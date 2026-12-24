@@ -482,6 +482,7 @@ pyhwpxlib reflow-linesegs <file>              # default --mode precise (legacy)
 
 | Version | Highlights |
 |---------|------------|
+| **0.19.2** | HWP 그림·도형 캡션 변환 — hwp2hwpx가 GSO 캡션(SHAPE_COMPONENT 앞 LIST_HEADER+문단)을 `<hp:caption>`(side/fullSz/width/gap/lastWidth)으로 변환. 그림·도형·OLE·묶음 개체 공통, 도형 캡션이 글상자로 오인되던 문제도 방지. 벤치 synthetic HWP text 95.2→100 |
 | **0.19.1** | HWP 각주/미주 내용 변환 — hwp2hwpx가 'fn  '/'en  ' 컨트롤을 `<hp:footNote>`/`<hp:endNote>`+subList 문단으로 변환 (기존: 속성만 변환, 내용 유실). 벤치 synthetic HWP footnotes 0→100%. HWP 입력의 떠 있는 그림 캡션은 여전히 미변환 |
 | **0.19.0** | HWP 5.0 읽기 — extract_text/markdown/html·HwpxDocument.open·CLI hwpx2html/text가 .hwp 직접 수용 (매직 바이트 판별 → hwp2hwpx 임시 변환, `pip install pyhwpxlib[hwp]`). 벤치 공공 HWP 93건 text 98.6/order 99.7. 한계: HWP 입력의 각주 내용·떠 있는 그림 캡션은 변환 중 유실 |
 | **0.18.6** | 캡션·읽기 순서 — 개체 `<hp:caption>` 텍스트를 `<p class="caption">`으로 출력 (표: side TOP 앞/BOTTOM 뒤, 그림: 이미지 바로 뒤), 떠 있는 그림(treatAsChar=0)은 문단 텍스트 뒤로 이동해 문장이 끊기지 않음. 벤치마크 synthetic 13번 text 0.667→1.000 |

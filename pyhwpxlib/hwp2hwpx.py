@@ -3325,13 +3325,24 @@ def _build_gso_object(sub_records: List[dict], ctrl_rec: dict,
         margin_bottom = struct.unpack_from('<h', ctrl_data, 34)[0]
 
     shape_comp_rec = None
-    for rec in sub_records:
+    sc_idx = -1
+    for i, rec in enumerate(sub_records):
         if rec['tag'] == _TAG_SHAPE_COMPONENT:
             shape_comp_rec = rec
+            sc_idx = i
             break
 
     if shape_comp_rec is None:
         return None
+
+    # 캡션: CTRL_HEADER 바로 뒤, SHAPE_COMPONENT 앞에 오는 LIST_HEADER +
+    # 캡션 문단들 (hwplib ForGso). 도형 글상자(drawText)의 LIST_HEADER는
+    # SHAPE_COMPONENT 뒤에 오므로 여기서 떼어내야 _build_draw_text가
+    # 캡션을 본문으로 오인하지 않는다.
+    caption_recs: List[dict] = []
+    if sc_idx > 0 and sub_records[0]['tag'] == _TAG_LIST_HEADER:
+        caption_recs = sub_records[:sc_idx]
+        sub_records = sub_records[sc_idx:]
 
     shape_info = {
         'property': gso_prop,
@@ -3364,20 +3375,72 @@ def _build_gso_object(sub_records: List[dict], ctrl_rec: dict,
     _GSO_TYPE_TEXTART   = 0x24746174  # '$tat'
 
     if sc_type_id == _GSO_TYPE_PICTURE:
-        return _try_build_picture(shape_info, hwp)
+        obj = _try_build_picture(shape_info, hwp)
     elif sc_type_id in (_GSO_TYPE_RECTANGLE, _GSO_TYPE_ELLIPSE, _GSO_TYPE_LINE,
                         _GSO_TYPE_ARC, _GSO_TYPE_POLYGON, _GSO_TYPE_CURVE,
                         _GSO_TYPE_CONNECTLN, 0x246C6F63):
-        return _build_drawing_object(shape_info, sc_type_id, hwp)
+        obj = _build_drawing_object(shape_info, sc_type_id, hwp)
     elif sc_type_id == _GSO_TYPE_OLE:
-        return _build_ole_object(shape_info, hwp)
+        obj = _build_ole_object(shape_info, hwp)
     elif sc_type_id == _GSO_TYPE_CONTAINER:
-        return _build_container_object(shape_info, hwp)
+        obj = _build_container_object(shape_info, hwp)
     elif sc_type_id == _GSO_TYPE_TEXTART:
-        return _build_textart_object(shape_info, hwp)
+        obj = _build_textart_object(shape_info, hwp)
     else:
         logger.debug("GSO: unsupported type 0x%08X, skipping", sc_type_id)
         return None
+
+    if obj is not None and caption_recs and hasattr(obj, 'create_caption'):
+        _attach_caption(obj, caption_recs, hwp)
+    return obj
+
+
+def _attach_caption(obj: Any, caption_recs: List[dict],
+                    hwp: '_HWPDocument') -> None:
+    """Attach <hp:caption> built from caption LIST_HEADER + PARA_* records.
+
+    Caption LIST_HEADER layout (hwplib ListHeaderForCaption):
+      [0-3]  paraCount (INT32)    [4-7]  list property (UINT32)
+      [8-11] caption property (UINT32): bit0-1 side (0 L,1 R,2 T,3 B),
+             bit2 fullSz (캡션 폭에 여백 포함)
+      [12-15] width (HWPUNIT)     [16-17] gap (HWPUNIT16)
+      [18-21] lastWidth (HWPUNIT)
+    """
+    from .objects.section.enum_types import (
+        CaptionSide, TextDirection, LineWrapMethod, VerticalAlign2,
+    )
+
+    hdr = caption_recs[0]['data']
+    side, full_sz, width, gap, last_width = 3, False, 0, 850, 0
+    if len(hdr) >= 22:
+        cap_prop = struct.unpack_from('<I', hdr, 8)[0]
+        side = cap_prop & 0x03
+        full_sz = bool(cap_prop & 0x04)
+        width = struct.unpack_from('<I', hdr, 12)[0]
+        gap = struct.unpack_from('<H', hdr, 16)[0]
+        last_width = struct.unpack_from('<I', hdr, 18)[0]
+
+    cap = obj.create_caption()
+    cap.side = (CaptionSide.LEFT, CaptionSide.RIGHT,
+                CaptionSide.TOP, CaptionSide.BOTTOM)[side]
+    cap.full_sz = full_sz
+    cap.width = width
+    cap.gap = gap
+    cap.last_width = last_width
+
+    sub_list = cap.create_sub_list()
+    sub_list.id = ""
+    sub_list.text_direction = TextDirection.HORIZONTAL
+    sub_list.line_wrap = LineWrapMethod.BREAK
+    sub_list.vert_align = VerticalAlign2.TOP
+    sub_list.link_list_id_ref = "0"
+    sub_list.link_list_next_id_ref = "0"
+    sub_list.text_width = 0
+    sub_list.text_height = 0
+    sub_list.has_text_ref = False
+    sub_list.has_num_ref = False
+
+    _build_cell_paragraphs(sub_list, caption_recs[1:], hwp)
 
 
 def _read_sc_matrices(sc_data: bytes, is_container: bool = False):

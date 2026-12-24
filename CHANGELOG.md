@@ -6,6 +6,31 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## 0.19.2 — 2026-12-24
+
+> **HWP picture/shape captions.** The hwp2hwpx converter now emits
+> `<hp:caption>` for graphic objects that carry a caption.
+
+### Fixed
+
+- hwp2hwpx dropped GSO captions: the caption LIST_HEADER and its
+  paragraphs (stored between the GSO CTRL_HEADER and SHAPE_COMPONENT)
+  were ignored. Added `_attach_caption` — reads caption side (L/R/T/B),
+  fullSz, width, gap and lastWidth, and builds the subList paragraphs.
+  Applied to pictures, drawing shapes, OLE objects and containers.
+- Caption records are now split off before dispatch, so a drawing shape
+  with a caption no longer has the caption taken as its drawText.
+- Benchmark: synthetic HWP text 95.2 → 100 (case 13_floating_caption
+  0.667 → 1.0); every synthetic HWP metric is now 100. Public HWPX/HWP
+  scores unchanged.
+
+### Known limits
+
+- Picture placement on HWP input still uses fixed values
+  (textWrap TOP_AND_BOTTOM, horzAlign LEFT, horzRelTo COLUMN) instead of
+  the GSO property bits, so floating pictures may sit in a different
+  place than in the original.
+
 ## 0.19.1 — 2026-12-24
 
 > **HWP footnote/endnote contents.** The hwp2hwpx converter now emits
