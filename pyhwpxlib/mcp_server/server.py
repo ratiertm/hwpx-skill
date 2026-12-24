@@ -427,6 +427,32 @@ def hwpx_validate(file: str) -> str:
 
 
 @mcp.tool()
+def hwpx_autofit_spacing(file: str, output: str = "", max_percent: int = 15,
+                         allow_unverified: bool = False) -> str:
+    """Remove line-end word splits ("정산|기") by adjusting letter spacing. No Hancom needed.
+
+    output="" → dry run (detect + plan only). Paragraphs are changed only when the
+    layout model reproduces the stored line breaks ("fixed"); "unverified" ones need
+    allow_unverified=true. Returns counts + manual_fix_needed[] (+ PNG preview when saved).
+    The layout model approximates Hancom — tell the user to check the result in Hancom.
+    """
+    from pyhwpxlib.autofit import autofit_spacing
+    out = _abs(output) if output else None
+    report = autofit_spacing(_abs(file), out, max_percent=max_percent,
+                             allow_unverified=allow_unverified)
+    d = report.to_dict()
+    result = {k: d[k] for k in ("splits_found", "splits_fixed", "fixed", "unverified",
+                                "manual", "unsupported", "no_lineseg_paragraphs")}
+    result["manual_fix_needed"] = [
+        {"splits": p.splits, "status": p.status, "reason": p.reason, "text": p.text}
+        for p in report.manual_fix_needed
+    ][:50]
+    if out:
+        result.update(_with_preview(out))
+    return json.dumps(result, ensure_ascii=False, indent=2)
+
+
+@mcp.tool()
 def hwpx_hwp_to_hwpx(hwp_path: str, output: str) -> str:
     """Convert HWP 5.x binary to HWPX.
 

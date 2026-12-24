@@ -336,6 +336,7 @@ MCP `hwpx_from_json` 도 새 schema 자동 지원 (signature 무변경).
 | HWP→HWPX | `hwp2hwpx.convert()` |
 | **검증 (dual-mode, v0.14.0+)** | `pyhwpxlib validate --mode {strict\|compat\|both}` |
 | **비표준 진단/보정 (v0.14.0+)** | `pyhwpxlib doctor <file> [--fix]` |
+| **자간 자동조정 (v0.20.0+)** | `pyhwpxlib autofit-spacing IN -o OUT [--report] [--allow-unverified]` — 줄 끝에서 잘린 단어("정산\|기")를 자간으로 해소. 편집·채우기가 끝난 **마지막 단계**에 실행, 결과는 한컴에서 확인 |
 | **page-guard (v0.16.0+)** | `pyhwpxlib page-guard --reference REF --output OUT [--threshold N]` — 강제 게이트 |
 | **check-fill (v0.18.0+)** | `pyhwpxlib check-fill <name> -d data.json --json` — XML-level 빈칸/placeholder 검증 (~10ms, 중간 검증 권장. 최종에만 PNG) |
 | **check-fill MCP** | `hwpx_check_fill(name, data_json)` — schema 우선 + 패턴 폴백, `is_complete` 반환 |
@@ -483,6 +484,7 @@ pyhwpxlib reflow-linesegs <file>              # default --mode precise (legacy)
 
 | Version | Highlights |
 |---------|------------|
+| **0.20.0** | 자간 자동조정 — `autofit_spacing()` / CLI `autofit-spacing` / MCP `hwpx_autofit_spacing`. 한컴이 저장한 줄 경계를 단어 경계로 옮기고 그 줄의 자간을 조정(폭 보존 재분할), kordoc(MIT)에서 이식한 한컴 조판 모델로 검증된 문단만 기본 적용. `pyhwpxlib[lxml]` 필요. 공공 HWPX 101개: 분할 1,110건 중 기본 611건·`--allow-unverified` 994건 조정. 한컴 실물 검증 전 |
 | **0.19.4** | HWP 표 배치 속성 — hwp2hwpx가 표의 번호 종류/배치 방식/크기·위치 기준/정렬/본문과 함께 이동/겹침을 CTRL_HEADER 속성 비트에서 읽음(기존 TOP_AND_BOTTOM/PARA/LEFT 고정). synthetic 표 32개 원본 HWPX와 전 속성 일치 |
 | **0.19.3** | HWP 개체 배치 속성 + 구조 유지 Markdown — hwp2hwpx가 GSO 속성 비트에서 배치 방식/정렬/기준/겹침/번호 종류를 읽음(기존 TOP_AND_BOTTOM/LEFT/COLUMN 고정), `affectLSpacing` 출력. `extract_markdown`에 개요 제목 `#`·각주 `[^N]`·캡션·표 읽기 순서 반영 |
 | **0.19.2** | HWP 그림·도형 캡션 변환 — hwp2hwpx가 GSO 캡션(SHAPE_COMPONENT 앞 LIST_HEADER+문단)을 `<hp:caption>`(side/fullSz/width/gap/lastWidth)으로 변환. 그림·도형·OLE·묶음 개체 공통, 도형 캡션이 글상자로 오인되던 문제도 방지. 벤치 synthetic HWP text 95.2→100 |

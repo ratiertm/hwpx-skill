@@ -19,3 +19,11 @@ This product includes software ported from the following projects:
    Copyright (c) Kyuhyun Ko (airmang)
    Licensed under the MIT License
    Files: ratiertm-hwpx/ (bundled as submodule), pyhwpxlib core dataclass model
+
+4. kordoc (https://github.com/chrisryugj/kordoc)
+   Copyright (c) 2026 chrisryugj
+   Licensed under the MIT License (pyhwpxlib/autofit/LICENSE.kordoc)
+   Files: pyhwpxlib/autofit/metrics.py, pyhwpxlib/autofit/wrap.py,
+          pyhwpxlib/autofit/styles.py, pyhwpxlib/autofit/kordoc_width_tables.json.gz
+   Changes: Hancom text-width model, line-wrap simulation and font width
+            tables ported from TypeScript (kordoc 4.25.41) to Python.

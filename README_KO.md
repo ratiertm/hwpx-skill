@@ -216,6 +216,7 @@ HWPX는 한컴오피스의 차세대 문서 포맷입니다. ZIP 안에 XML 파�
 | [hwp2hwpx](https://github.com/neolord0/hwp2hwpx) | neolord0 | Apache 2.0 | HWP→HWPX 변환 로직 (Python 포팅) |
 | [hwplib](https://github.com/neolord0/hwplib) | neolord0 | Apache 2.0 | HWP 바이너리 파서 (Python 포팅) |
 | [python-hwpx](https://github.com/airmang/python-hwpx) | 고규현 | MIT | HWPX 데이터클래스 모델 |
+| [kordoc](https://github.com/chrisryugj/kordoc) | chrisryugj | MIT | 한컴 글자 폭 모델·줄 나눔 시뮬레이션·글꼴 폭 표 (Python 이식, `pyhwpxlib/autofit/`) |
 
 ## 알려진 한계
 

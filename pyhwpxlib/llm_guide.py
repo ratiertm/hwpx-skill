@@ -4,12 +4,13 @@ Usage: python -m pyhwpxlib guide
 """
 
 GUIDE = r"""
-# pyhwpxlib v0.19.4 — LLM Quick Reference Guide
+# pyhwpxlib v0.20.0 — LLM Quick Reference Guide
 
 ## Installation
 ```
 pip install pyhwpxlib              # core
 pip install pyhwpxlib[preview]     # + rhwp WASM (SVG preview, page-guard)
+pip install pyhwpxlib[lxml]        # + letter-spacing autofit (§15)
 ```
 
 ## When to use what (workflow router)
@@ -24,6 +25,7 @@ pip install pyhwpxlib[preview]     # + rhwp WASM (SVG preview, page-guard)
 | "Convert .hwp to .hwpx" | §6 hwp2hwpx.convert() |
 | "Generate Korean 공문 (기안문)" | §11 GongmunBuilder |
 | "Read text / tables / images" | §5 extract_text / extract_overlay |
+| "Words are cut at line ends (정산 / 기)" | §15 autofit-spacing |
 
 ## CRITICAL RULES (must obey)
 
@@ -438,6 +440,47 @@ confirmation uses `render_to_png`. See `skill/hwpx-form/WORKFLOW.md` Step D.
 | `hwpx_template_save_session` | log_fill + annotate in one call (v0.17.1+) |
 | `hwpx_render_png` | Render an HWPX page to PNG (Korean-safe, v0.17.3+) |
 | `hwpx_check_fill` | XML-level fill coverage check (~10ms, v0.18.0+) — use mid-cycle |
+| `hwpx_autofit_spacing` | Remove line-end word splits by letter spacing (v0.20.0+, §15) |
+
+## 15. Letter-spacing autofit — fix words cut at line ends (v0.20.0+)
+
+Korean documents laid out per character break words across lines
+("정산" / "기"). This adjusts letter spacing on the affected lines so the break
+lands on a word boundary. No Hancom needed; needs `pyhwpxlib[lxml]`.
+
+```python
+from pyhwpxlib.autofit import autofit_spacing, detect_word_splits
+detect_word_splits("doc.hwpx").summary()              # read-only
+r = autofit_spacing("doc.hwpx", "out.hwpx")            # max_percent=15
+r.splits_found, r.splits_fixed, r.manual_fix_needed    # report
+```
+```bash
+pyhwpxlib autofit-spacing doc.hwpx -o out.hwpx [--report] [--dry-run]
+                          [--max-percent N] [--allow-unverified] [--inplace] [--json]
+# exit 0 = no paragraph left unadjusted, 1 = some left (see report)
+```
+
+How it decides, per paragraph that has a split in its stored `<hp:lineseg>`:
+- `fixed` — the layout model reproduces the stored line breaks AND the
+  adjusted paragraph re-wraps to the planned breaks → applied.
+- `unverified` — the model cannot reproduce the stored breaks (old Hancom
+  versions, substituted fonts) → NOT applied unless `allow_unverified=True`.
+- `manual` — would need more than `max_percent` → not applied, reported.
+- `unsupported` — paragraph has tabs / objects / fields / footnotes /
+  numbering → not applied, reported.
+
+Rules for the LLM:
+- The layout model approximates Hancom (reproduces ~77% of per-character
+  paragraphs, ~95% of per-word ones). Always tell the user to check the result
+  in Hancom Office; never claim the splits are gone in Hancom.
+- Run it as the LAST step, after text edits / form fill — it relies on the
+  line breaks Hancom stored, and any later text change invalidates them.
+- Documents without stored linesegs (fresh `HwpxBuilder` output) cannot be
+  processed: `no_lineseg_paragraphs` in the report. `.hwp` → convert first.
+- Typical adjustments are 3–15% on the affected line; mention it if the user
+  cares about typographic evenness.
+- `breakNonLatinWord="KEEP_WORD"` means per-CHARACTER breaking (names are
+  inverted); splits only occur in those paragraphs.
 
 ## Common LLM mistakes — avoid
 
@@ -458,6 +501,7 @@ confirmation uses `render_to_png`. See `skill/hwpx-form/WORKFLOW.md` Step D.
 
 | Version | Highlights |
 |---------|-----------|
+| **0.20.0** | Letter-spacing autofit — `pyhwpxlib.autofit.autofit_spacing` / CLI `autofit-spacing` / MCP `hwpx_autofit_spacing` remove line-end word splits by adjusting letter spacing on the affected lines (width-preserving re-partition of the stored linesegs, verified by a Hancom layout model ported from kordoc, MIT). Needs `pyhwpxlib[lxml]`. On 101 public HWPX: 611 of 1,110 splits fixed by default, 994 with `--allow-unverified`. Not yet checked in Hancom Office. |
 | **0.19.4** | HWP table placement — hwp2hwpx reads table numberingType/textWrap/textFlow/sz relTo/pos (treatAsChar, affectLSpacing, flowWithText, allowOverlap, vert·horz relTo & align) from the CTRL_HEADER property bits via the same `_apply_gso_layout` (was fixed TOP_AND_BOTTOM/PARA/LEFT). Synthetic corpus: 32 tables match the original HWPX on every placement attribute. |
 | **0.19.3** | HWP object placement + structure-aware Markdown — hwp2hwpx reads textWrap/textFlow/horz·vert align & relTo/flowWithText/allowOverlap/sz relTo/numberingType from the GSO property bits (was hardcoded TOP_AND_BOTTOM/LEFT/COLUMN) for pictures, shapes, OLE, containers, textart, forms; `affectLSpacing` now written. `extract_markdown` (reader path) emits outline headings `#`, footnotes `[^N]`, captions, and tables in reading order. Synthetic markdown: all 26 cases 1.000. |
 | **0.19.2** | HWP picture/shape captions — hwp2hwpx now converts the GSO caption (LIST_HEADER + paragraphs before SHAPE_COMPONENT) to `<hp:caption>` with side/fullSz/width/gap/lastWidth. Applies to pictures, drawing shapes, OLE and containers; a shape's caption is no longer mistaken for its drawText. Benchmark synthetic HWP text 95.2→100. |

@@ -6,6 +6,55 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## 0.20.0 — 2026-12-24
+
+> **Letter-spacing autofit.** Remove words cut at line ends ("정산" / "기") by
+> adjusting letter spacing — without Hancom Office.
+
+### Added
+
+- `pyhwpxlib.autofit` package (needs the `lxml` extra):
+  `autofit_spacing(input, output, max_percent=15, allow_unverified=False,
+  dry_run=False)` and `detect_word_splits(path)` → `AutofitReport`.
+- CLI `pyhwpxlib autofit-spacing INPUT [-o OUT] [--inplace] [--max-percent N]
+  [--allow-unverified] [--dry-run] [--report] [--json]` (exit 1 when a
+  paragraph with a split was left unadjusted).
+- MCP tool `hwpx_autofit_spacing`.
+- Method — width-preserving re-partition: line boundaries that fall inside a
+  word in the stored `<hp:lineseg>` are moved to a word boundary (pull the
+  tail up when the head is at least as long, otherwise push the head down;
+  kinsoku characters travel with the word), and each affected line gets the
+  smallest letter-spacing change that keeps its new content within the width
+  of the content Hancom originally put on that line. Runs are split per line
+  with cloned `charPr` entries; lineseg `textpos` is updated.
+- Verification by a Hancom layout model ported from
+  [kordoc](https://github.com/chrisryugj/kordoc) 4.25.41 (MIT): character
+  widths with Hancom's integer arithmetic, 181 font width tables, kinsoku and
+  line-wrap simulation (`autofit/metrics.py`, `wrap.py`, `styles.py`,
+  `kordoc_width_tables.json.gz`, `LICENSE.kordoc`). A paragraph is changed by
+  default only when the model reproduces its stored line breaks and the
+  adjusted paragraph re-wraps to the planned breaks.
+
+### Measured (101 public HWPX press releases, Hancom's stored linesegs as truth)
+
+- Layout model reproduces every line start in 77.3% of per-character
+  paragraphs and 95.5% of per-word paragraphs.
+- 1,110 line-end word splits: 611 fixed by default, 994 with
+  `--allow-unverified`, 116 over the 15% limit. No errors, document text
+  unchanged, validation results unchanged, no new textpos overflow.
+
+### Known limits
+
+- Not yet checked in Hancom Office — the model is an approximation; verify
+  the output visually.
+- Documents whose stored line breaks do not match the model (old Hancom
+  versions, substituted fonts) are all `unverified`.
+- Paragraphs with tabs, objects, fields, footnotes or numbering, and
+  documents without stored linesegs (fresh `HwpxBuilder` output) are skipped
+  and reported.
+- `breakNonLatinWord` names are inverted in Hancom HWPX: `KEEP_WORD` breaks
+  per character, `BREAK_WORD` per word.
+
 ## 0.19.4 — 2026-12-24
 
 > **HWP table placement.** Tables now get their placement from the HWP

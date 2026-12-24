@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyhwpxlib"
-version = "0.19.4"
+version = "0.20.0"
 description = "Python library for creating and editing HWPX (Hancom Office) documents without Hancom Office"
 readme = "README.md"
 license = "LicenseRef-PolyForm-Noncommercial-1.0.0 AND Apache-2.0"
-license-files = ["LICENSE.md", "LICENSE-APACHE", "NOTICE"]
+license-files = ["LICENSE.md", "LICENSE-APACHE", "NOTICE", "pyhwpxlib/autofit/LICENSE.kordoc"]
 requires-python = ">=3.8"
 keywords = ["hwpx", "hwp", "hancom", "korean", "document", "llm"]
 classifiers = [
@@ -65,6 +65,8 @@ pyhwpxlib = [
     "vendor/OFL-*",
     "gongmun/*.yaml",
     "gongmun/templates/*.hwpx",
+    "autofit/*.json.gz",
+    "autofit/LICENSE.*",
 ]
 
 [tool.pytest.ini_options]

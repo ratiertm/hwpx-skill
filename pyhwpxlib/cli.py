@@ -1169,6 +1169,38 @@ def _cmd_check_fill(args: argparse.Namespace) -> None:
     sys.exit(0 if result.is_complete else 1)
 
 
+def _cmd_autofit_spacing(args: argparse.Namespace) -> None:
+    """autofit-spacing CLI 핸들러. exit 0 = 남은 단어 분할 없음, 1 = 미조정 문단 있음."""
+    import json as _json
+    from .autofit import autofit_spacing
+
+    output = args.input if args.inplace else args.output
+    if output is None and not args.dry_run:
+        stem = args.input[:-5] if args.input.lower().endswith(".hwpx") else args.input
+        output = stem + "_autofit.hwpx"
+    report = autofit_spacing(
+        args.input, None if args.dry_run else output,
+        max_percent=args.max_percent,
+        allow_unverified=args.allow_unverified,
+        dry_run=args.dry_run,
+    )
+    if args.json:
+        print(_json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
+    else:
+        print(report.summary())
+        if args.report:
+            for pr in report.paragraphs:
+                mark = "조정" if pr.applied else "미조정"
+                extra = f" — {pr.reason}" if pr.reason else ""
+                print(f"  [{mark}] {', '.join(pr.splits)} (자간 최대 {pr.max_delta}%){extra}: {pr.text}")
+        if report.output:
+            print(f"저장: {report.output}")
+            print("주의: 조판 모델은 한컴을 근사합니다. 결과는 한컴오피스에서 확인하세요.")
+        if any(pr.status == "unverified" and not pr.applied for pr in report.paragraphs):
+            print("검증 불가 문단까지 적용하려면 --allow-unverified 를 붙이세요.")
+    sys.exit(1 if report.manual_fix_needed else 0)
+
+
 def _cmd_themes(args: argparse.Namespace) -> None:
     """List saved custom themes or extract/save a theme."""
     from .themes import BUILTIN_THEMES, _THEMES_DIR, extract_theme, save_theme, load_theme
@@ -1503,6 +1535,21 @@ def main(argv: list[str] | None = None) -> None:
     p_cf.add_argument("-o", "--output", help="Write CheckResult JSON to this path")
     p_cf.add_argument("--json", action="store_true", help="JSON output to stdout")
 
+    p_af = sub.add_parser(
+        "autofit-spacing",
+        help="(v0.20.0+) 줄 끝에서 잘린 단어를 자간 조정으로 없앤다 (한컴 없이). "
+             "Exit 0 = 남은 분할 없음, 1 = 미조정 문단 있음.",
+    )
+    p_af.add_argument("input", help="입력 .hwpx")
+    p_af.add_argument("-o", "--output", help="출력 .hwpx (기본: <input>_autofit.hwpx)")
+    p_af.add_argument("--inplace", action="store_true", help="입력 파일을 덮어쓴다")
+    p_af.add_argument("--max-percent", type=int, default=15, help="글자당 자간 증감 한도 %% (기본 15)")
+    p_af.add_argument("--allow-unverified", action="store_true",
+                      help="조판 모델이 원본 줄 나눔을 재현하지 못한 문단도 조정한다")
+    p_af.add_argument("--dry-run", action="store_true", help="탐지·계획만 하고 저장하지 않는다")
+    p_af.add_argument("--report", action="store_true", help="문단별 결과 출력")
+    p_af.add_argument("--json", action="store_true", help="JSON 출력")
+
     args = parser.parse_args(argv)
 
     if args.command is None:
@@ -1530,6 +1577,7 @@ def main(argv: list[str] | None = None) -> None:
         "install-hook": _cmd_install_hook,
         "png": _cmd_png,
         "check-fill": _cmd_check_fill,
+        "autofit-spacing": _cmd_autofit_spacing,
     }
 
     handler = dispatch.get(args.command)
