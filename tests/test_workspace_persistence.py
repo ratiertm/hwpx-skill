@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import tarfile
 from pathlib import Path
 
@@ -360,7 +361,7 @@ def test_T_HOOK_02_hook_outputs_valid_payload(tmp_path, monkeypatch):
     env = dict(os.environ)
     env["XDG_DATA_HOME"] = str(tmp_path)
     res = subprocess.run(
-        ["python", str(script)],
+        [sys.executable, str(script)],     # "python" 명령이 없는 환경(macOS 기본)에서도 돈다
         env=env, capture_output=True, text=True, check=True,
     )
     payload = json.loads(res.stdout)
