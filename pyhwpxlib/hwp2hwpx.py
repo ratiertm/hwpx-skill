@@ -59,6 +59,7 @@ _CH_TAB = 9
 _CH_LINE_BREAK = 10
 _CH_PARA_END = 13
 _CH_HEAD_FOOT = 16  # header / footer inline control
+_CH_FOOTNOTE = 17   # footnote / endnote inline control
 _CH_AUTO_NUM = 18   # auto number (page, footnote, endnote, etc.)
 _CH_PAGE_NUM = 21   # 쪽 번호 위치 (pgnp) inline control (0x15)
 _CH_NEW_NUM = 24    # NOTE: conflicts with _CH_HYPHEN below; only in non-text context
@@ -1873,6 +1874,8 @@ def _group_paragraphs(records: List[dict]) -> List[List[dict]]:
 # In HWP 5.x binary, extended controls (section def, column def, table, etc.)
 # use tag 71 (LIST_HEADER) with a 4-byte control ID at the start of the data.
 _CTRL_ID_TABLE = 0x74626C20     # 'tbl '
+_CTRL_ID_FOOTNOTE = 0x666E2020  # 'fn  '
+_CTRL_ID_ENDNOTE = 0x656E2020   # 'en  '
 _CTRL_ID_GSO = 0x67736F20       # 'gso '
 _CTRL_ID_EQUATION = 0x65716564  # 'eqed'
 _CTRL_ID_FORM = 0x666F726D      # 'form'
@@ -2330,7 +2333,8 @@ def _build_cell_paragraph(sub_list, pg: List[dict], hwp: '_HWPDocument'):
         # Parse text into chars with surrogate pair handling
         chars = _decode_hwp_text_chars(text_data)
         needs_ctrl_processing = any(
-            ch in (_CH_TABLE, _CH_AUTO_NUM, _CH_HEAD_FOOT, _CH_PAGE_NUM)
+            ch in (_CH_TABLE, _CH_AUTO_NUM, _CH_HEAD_FOOT, _CH_PAGE_NUM,
+                   _CH_FOOTNOTE)
             for _, ch in chars
         )
 
@@ -2486,6 +2490,13 @@ def _build_text_runs_with_tables(para, chars: List[Tuple[int, int]],
                         run = _get_or_new_ctrl_run(char_pr)
                         ctrl_wrap = run.add_new_ctrl()
                         ctrl_wrap.add_ctrl_item(hf_obj)
+                elif ctrl_id in (_CTRL_ID_FOOTNOTE, _CTRL_ID_ENDNOTE) and ch == _CH_FOOTNOTE:
+                    sub_recs = _collect_sub_records(pg, ci)
+                    note_obj = _build_note_object(sub_recs, ctrl_rec, hwp)
+                    if note_obj is not None:
+                        run = _get_or_new_ctrl_run(char_pr)
+                        ctrl_wrap = run.add_new_ctrl()
+                        ctrl_wrap.add_ctrl_item(note_obj)
                 elif ctrl_id == _CTRL_ID_AUTO_NUM and ch == _CH_AUTO_NUM:
                     an_obj = _build_auto_num_object(ctrl_rec)
                     if an_obj is not None:
@@ -2923,7 +2934,8 @@ def _build_paragraph_with_secpr(section, hwp: _HWPDocument, pg: List[dict],
             j += 2
             if ch == _CH_SECTION_DEF:
                 has_sec_def = True
-            elif ch in (_CH_TABLE, _CH_HEAD_FOOT, _CH_AUTO_NUM, _CH_PAGE_NUM):
+            elif ch in (_CH_TABLE, _CH_HEAD_FOOT, _CH_AUTO_NUM, _CH_PAGE_NUM,
+                        _CH_FOOTNOTE):
                 has_table = True  # any ctrl object requiring ctrl record processing
             elif ch == _CH_PARA_END:
                 break
@@ -3239,6 +3251,49 @@ def _build_header_footer_object(sub_records: List[dict], ctrl_rec: dict,
     _build_cell_paragraphs(sub_list, content_recs, hwp)
 
     return hf
+
+
+def _build_note_object(sub_records: List[dict], ctrl_rec: dict,
+                       hwp: '_HWPDocument') -> Optional[Any]:
+    """Build a FootNote/EndNote CtrlItem from 'fn  '/'en  ' control records.
+
+    HWP CtrlHeader 각주/미주 layout: [0-3] ctrl_id, [4-7] number.
+    내용 문단은 뒤따르는 LIST_HEADER + PARA_* 레코드에 있다.
+    """
+    from .objects.section.ctrl import FootNote, EndNote
+    from .objects.section.enum_types import (
+        TextDirection, LineWrapMethod, VerticalAlign2,
+    )
+
+    data = ctrl_rec['data']
+    ctrl_id = _get_ctrl_id(data)
+    number = struct.unpack_from('<I', data, 4)[0] if len(data) >= 8 else 1
+
+    note = FootNote() if ctrl_id == _CTRL_ID_FOOTNOTE else EndNote()
+    note.number = number
+    note.suffix_char = "41"  # ')' (0x29) — Hancom 기본 꼬리 문자
+    note.inst_id = str(1700000000 + number)
+
+    list_hdr = None
+    for rec in sub_records:
+        if rec['tag'] == _TAG_LIST_HEADER:
+            list_hdr = rec
+            break
+
+    sub_list = note.create_sub_list()
+    sub_list.id = ""
+    sub_list.text_direction = TextDirection.HORIZONTAL
+    sub_list.line_wrap = LineWrapMethod.BREAK
+    sub_list.vert_align = VerticalAlign2.TOP
+    sub_list.link_list_id_ref = "0"
+    sub_list.link_list_next_id_ref = "0"
+    sub_list.has_text_ref = False
+    sub_list.has_num_ref = False
+
+    content_recs = [r for r in sub_records if r is not list_hdr]
+    _build_cell_paragraphs(sub_list, content_recs, hwp)
+
+    return note
 
 
 # ============================================================

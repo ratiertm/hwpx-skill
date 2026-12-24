@@ -56,3 +56,13 @@ def test_unknown_format_raises(tmp_path):
     bad.write_bytes(b"hello world, not a zip nor ole")
     with pytest.raises(Exception):
         HwpxDocument.open(str(bad))
+
+
+@needs_corpus
+def test_hwp_footnote_content_preserved():
+    """hwp2hwpx가 각주 '내용'(ctrl 'fn  ')을 <hp:footNote>로 변환한다 (0.19.1)."""
+    html = convert_hwpx_to_html(str(pathlib.Path(_CORPUS) / "09_footnotes.hwp"))
+    assert "2023년 4월 14일 대통령 주재 회의에서 발표" in html
+    assert "행정안전부·과학기술정보통신부 공동 지침" in html
+    # 본문도 온전해야 함
+    assert "디지털플랫폼정부 실현계획을 발표했다" in html

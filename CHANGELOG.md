@@ -6,6 +6,25 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## 0.19.1 — 2026-12-24
+
+> **HWP footnote/endnote contents.** The hwp2hwpx converter now emits
+> `<hp:footNote>`/`<hp:endNote>` controls with their content paragraphs.
+
+### Fixed
+
+- hwp2hwpx converted footnote *settings* (FootNotePr) but dropped the
+  footnote/endnote *contents*: the `'fn  '`/`'en  '` CTRL_HEADER and the
+  inline control char 17 were not dispatched. Added `_build_note_object`
+  (FootNote/EndNote + subList paragraphs, same pattern as header/footer)
+  and included char 17 in both ctrl-processing gates
+  (`needs_ctrl_processing`, `has_table` in `_build_runs_with_secpr` —
+  the second gate was why anchor paragraphs bypassed the ctrl-aware
+  run builder).
+- Benchmark: synthetic HWP footnotes 0% → 100% (with 0.18.5's HTML
+  footnote output). Floating-picture captions on HWP input remain
+  unconverted (tracked separately).
+
 ## 0.19.0 — 2026-12-24
 
 > **HWP 5.0 read support.** The read paths now accept binary .hwp files

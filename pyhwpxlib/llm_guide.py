@@ -4,7 +4,7 @@ Usage: python -m pyhwpxlib guide
 """
 
 GUIDE = r"""
-# pyhwpxlib v0.19.0 — LLM Quick Reference Guide
+# pyhwpxlib v0.19.1 — LLM Quick Reference Guide
 
 ## Installation
 ```
@@ -444,6 +444,7 @@ confirmation uses `render_to_png`. See `skill/hwpx-form/WORKFLOW.md` Step D.
 
 | Version | Highlights |
 |---------|-----------|
+| **0.19.1** | HWP footnote/endnote contents — hwp2hwpx now converts 'fn  '/'en  ' controls to `<hp:footNote>`/`<hp:endNote>` with their subList paragraphs (was: settings only, contents dropped). Benchmark synthetic HWP footnotes 0→100%. Floating-picture captions on HWP input still pending. |
 | **0.19.0** | HWP 5.0 read support — `extract_text`/`extract_markdown`/`extract_html`/`HwpxDocument.open`/`convert_hwpx_to_html` and CLI `hwpx2html`/`text` accept .hwp directly (magic-byte detection, auto hwp2hwpx temp conversion; `pip install pyhwpxlib[hwp]` for olefile). Benchmark public HWP 93: text 98.6 / order 99.7. Known limits on HWP input: footnote contents and floating-picture captions are lost in conversion. |
 | **0.18.6** | Caption + reading order — object `<hp:caption>` text now emitted as `<p class="caption">` (tables: side TOP before / BOTTOM after; pictures: right after the image); floating pictures (`treatAsChar="0"`) move after the paragraph text so sentences are not interrupted. HTML converter only. |
 | **0.18.5** | HTML headings + footnotes — outline paragraphs (개요 N / Outline N style, or paraPr heading type=OUTLINE) now render as `<h1>`–`<h6>`; footnotes/endnotes emit inline `<sup>` markers plus a `<section class="footnotes">` list (were dropped). Benchmark synthetic: headings 0→100%, footnotes 0→100%. HTML converter only. |
