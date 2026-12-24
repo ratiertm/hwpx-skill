@@ -193,6 +193,44 @@ def _parse_char_styles(header_root: ET.Element) -> dict[str, _CharStyle]:
     return styles
 
 
+_OUTLINE_NAME_RE = re.compile(r"^(?:개요|Outline)\s*(\d+)$", re.IGNORECASE)
+
+
+def _parse_outline_levels(
+    header_root: ET.Element,
+) -> tuple[dict[str, int], dict[str, int]]:
+    """header.xml에서 (styleID→h레벨, paraPrID→h레벨) 매핑을 만든다.
+
+    신호 두 가지: paraPr의 <hh:heading type="OUTLINE" level="N">(0-based),
+    PARA 스타일 이름 "개요 N"/"Outline N". 레벨은 1~6으로 clamp.
+    """
+    para_pr_levels: dict[str, int] = {}
+    for para_pr in header_root.iter(f"{HH}paraPr"):
+        heading = para_pr.find(f".//{HH}heading")
+        if heading is not None and heading.get("type") == "OUTLINE":
+            try:
+                level = int(heading.get("level", "0")) + 1
+            except ValueError:
+                continue
+            para_pr_levels[para_pr.get("id", "")] = min(level, 6)
+
+    style_levels: dict[str, int] = {}
+    for style in header_root.iter(f"{HH}style"):
+        if style.get("type") != "PARA":
+            continue
+        level = 0
+        for name in (style.get("name", ""), style.get("engName", "")):
+            m = _OUTLINE_NAME_RE.match(name.strip())
+            if m:
+                level = min(int(m.group(1)), 6)
+                break
+        if not level:
+            level = para_pr_levels.get(style.get("paraPrIDRef", ""), 0)
+        if level:
+            style_levels[style.get("id", "")] = level
+    return style_levels, para_pr_levels
+
+
 def _parse_border_fills(header_root: ET.Element) -> dict[str, dict]:
     """Parse <hh:borderFill> elements for cell background colors."""
     fills: dict[str, dict] = {}
@@ -251,11 +289,16 @@ class _HwpxToHtmlConverter:
         border_fills: dict[str, dict],
         images: dict[str, bytes],
         embed_images: bool = True,
+        outline_styles: dict[str, int] | None = None,
+        outline_para_prs: dict[str, int] | None = None,
     ) -> None:
         self.char_styles = char_styles
         self.border_fills = border_fills
         self.images = images  # BinData name -> raw bytes
         self.embed_images = embed_images
+        self.outline_styles = outline_styles or {}      # styleID -> h level
+        self.outline_para_prs = outline_para_prs or {}  # paraPrID -> h level
+        self.footnotes: list[tuple[str, str]] = []      # (번호, 내용)
         self.parts: list[str] = []
 
     def convert_sections(self, section_roots: list[ET.Element]) -> str:
@@ -264,6 +307,15 @@ class _HwpxToHtmlConverter:
             if sec_idx > 0:
                 self.parts.append('<hr style="page-break-before: always;" />')
             self._convert_section(root)
+        if self.footnotes:
+            items = "\n".join(
+                f'<li value="{_escape_html(num)}">{_escape_html(text)}</li>'
+                if num.isdigit() else f"<li>{_escape_html(text)}</li>"
+                for num, text in self.footnotes
+            )
+            self.parts.append(
+                f'<section class="footnotes"><hr />\n<ol>\n{items}\n</ol></section>'
+            )
         return "\n".join(self.parts)
 
     def _convert_section(self, root: ET.Element) -> None:
@@ -332,8 +384,18 @@ class _HwpxToHtmlConverter:
                     color = mp.get("color", "#FFFF00")
                 combined = f'<mark style="background-color: {color}">{combined}</mark>'
 
-            # Determine if this should be a heading
-            heading_level = self._detect_heading(runs)
+            # Determine if this should be a heading:
+            # 1) 개요/Outline 스타일, 2) paraPr heading type=OUTLINE,
+            # 3) charPr 글자 크기 휴리스틱(기존 동작) 순으로 판정
+            heading_level = self.outline_styles.get(
+                p_elem.get("styleIDRef") or "", 0
+            )
+            if not heading_level:
+                heading_level = self.outline_para_prs.get(
+                    p_elem.get("paraPrIDRef") or "", 0
+                )
+            if not heading_level:
+                heading_level = self._detect_heading(runs)
             if heading_level > 0:
                 self.parts.append(f"<h{heading_level}>{combined}</h{heading_level}>")
             else:
@@ -362,13 +424,20 @@ class _HwpxToHtmlConverter:
             # Check for hyperlink field
             href = self._extract_hyperlink(run)
 
-            # Collect text from <hp:t> children
+            # Collect text from <hp:t> children; footnote/endnote ctrl은
+            # anchor 위치에 <sup> 마커를 넣고 내용은 문서 끝 섹션으로 모은다
             text_parts: list[str] = []
             for child in run:
                 if child.tag == f"{HP}t":
                     t_text = _collect_t_text(child)
                     if t_text:
                         text_parts.append(_escape_html(t_text))
+                elif child.tag == f"{HP}ctrl":
+                    for note_tag in ("footNote", "endNote"):
+                        for note in child.findall(f"{HP}{note_tag}"):
+                            marker = self._register_note(note)
+                            if marker:
+                                text_parts.append(marker)
 
             if not text_parts:
                 continue
@@ -407,6 +476,19 @@ class _HwpxToHtmlConverter:
             fragments.append(text_html)
 
         return fragments
+
+    def _register_note(self, note: ET.Element) -> str:
+        """각주/미주 내용을 수집하고 본문 anchor용 <sup> 마커를 돌려준다."""
+        texts = [
+            t for t in (_collect_t_text(t_el) for t_el in note.findall(f".//{HP}t"))
+            if t
+        ]
+        text = " ".join(texts).strip()
+        if not text:
+            return ""
+        number = note.get("number") or str(len(self.footnotes) + 1)
+        self.footnotes.append((number, text))
+        return f'<sup class="footnote-ref">{_escape_html(number)})</sup>'
 
     def _detect_heading(self, runs: list[ET.Element]) -> int:
         """Detect if paragraph runs form a heading based on charPr styles."""
@@ -729,6 +811,8 @@ def convert_hwpx_to_html(
     """
     char_styles: dict[str, _CharStyle] = {}
     border_fills: dict[str, dict] = {}
+    outline_styles: dict[str, int] = {}
+    outline_para_prs: dict[str, int] = {}
     images: dict[str, bytes] = {}
     section_roots: list[ET.Element] = []
 
@@ -743,6 +827,9 @@ def convert_hwpx_to_html(
                 header_root = ET.fromstring(raw)
                 char_styles.update(_parse_char_styles(header_root))
                 border_fills.update(_parse_border_fills(header_root))
+                sty, ppr = _parse_outline_levels(header_root)
+                outline_styles.update(sty)
+                outline_para_prs.update(ppr)
             except ET.ParseError as e:
                 logger.warning("Failed to parse header XML [%s]: %s", hname, e)
             except Exception as e:
@@ -778,6 +865,8 @@ def convert_hwpx_to_html(
         border_fills=border_fills,
         images=images,
         embed_images=embed_images,
+        outline_styles=outline_styles,
+        outline_para_prs=outline_para_prs,
     )
     body_html = converter.convert_sections(section_roots)
 

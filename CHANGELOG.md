@@ -6,6 +6,32 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## 0.18.5 — 2026-12-24
+
+> **HTML heading structure + footnotes.** `convert_hwpx_to_html` /
+> `extract_html` now emit `<h1>`–`<h6>` for outline paragraphs and
+> include footnote/endnote text (inline `<sup>` marker + a
+> `<section class="footnotes">` list at the end of the document).
+
+### Added
+
+- **Heading structure**: paragraphs whose `styleIDRef` points to a
+  "개요 N"/"Outline N" PARA style, or whose `paraPrIDRef` points to a
+  paraPr with `<hh:heading type="OUTLINE" level="N">`, are rendered as
+  `<hN>` (clamped to h6). The old font-size heuristic stays as a
+  fallback for documents without outline styles.
+- **Footnotes/endnotes**: `<hp:ctrl><hp:footNote>`/`<hp:endNote>` were
+  silently dropped. Their text is now collected, an inline
+  `<sup class="footnote-ref">N)</sup>` marker is placed at the anchor
+  position, and the contents are emitted in document order inside
+  `<section class="footnotes">` at the end.
+- Benchmark (hwp-parser-bench synthetic corpus): headings 0% → 100%,
+  footnotes 0% → 100%. Scope: HTML converter only; `extract_markdown`
+  (reader-based) is unchanged.
+- New tests: `tests/test_heading_footnote_html.py` (6 cases; set
+  `HWP_BENCH_CORPUS` to also verify against the benchmark's synthetic
+  corpus).
+
 ## 0.18.4 — 2026-12-24
 
 > **Merged-cell read fix.** Reader and HTML converter now honor

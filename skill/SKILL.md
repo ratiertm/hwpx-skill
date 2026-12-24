@@ -482,6 +482,7 @@ pyhwpxlib reflow-linesegs <file>              # default --mode precise (legacy)
 
 | Version | Highlights |
 |---------|------------|
+| **0.18.5** | HTML 제목·각주 — 개요 N/Outline N 스타일 또는 paraPr heading type=OUTLINE 문단을 `<h1>`~`<h6>`로 출력, 각주/미주는 anchor에 `<sup>` 마커 + 문서 끝 `<section class="footnotes">` 목록으로 보존 (기존엔 통째로 누락). 벤치마크 synthetic 제목 0→100%, 각주 0→100% |
 | **0.18.4** | 병합 셀 읽기 수정 — reader·HTML 변환기가 `<hp:cellSpan>` 자식 요소를 읽도록 수정 (기존: tc 속성이라 항상 1). colspan/rowspan이 `extract_html`/`extract_markdown`/`HwpxDocument.open`에 보존, reader `col` 인덱스 교정. 벤치마크 지적 (표 셀 위치 82.5%) 해결 |
 | **0.18.3** | MCP entry-point fix — `python -m pyhwpxlib.mcp_server` 이제 동작 (`__main__.py` 추가). Claude Desktop/Cursor MCP 설정에서 `.server` 접미어 불필요. 라이선스 문서 통일 (ratiertm@gmail.com) |
 | **0.18.2** | License declaration — PolyForm Noncommercial 1.0.0 + Apache 2.0 (dual). 코드 무변경, 0.18.1 과 byte-identical. 개인/학술/비영리 무료, 영리 활동 (인원 무관) 상업 라이선스 필요 |
