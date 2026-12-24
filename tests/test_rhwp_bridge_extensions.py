@@ -10,15 +10,20 @@ pytestmark = pytest.mark.smoke
 wasmtime = pytest.importorskip("wasmtime")
 from pyhwpxlib.rhwp_bridge import RhwpDocument, RhwpEngine  # noqa: E402
 
-SAMPLE = Path(__file__).parent / "output" / "롯데이노베이트_신규계약체결_내부결재.hwpx"
-
-
 @pytest.fixture(scope="module")
-def doc() -> RhwpDocument:
-    if not SAMPLE.exists():
-        pytest.skip(f"sample not found: {SAMPLE}")
+def doc(tmp_path_factory) -> RhwpDocument:
+    """한 쪽짜리 문서를 직접 만들어 쓴다 — 저장소 밖 샘플에 기대지 않아 CI에서도 돈다."""
+    from pyhwpxlib.builder import HwpxBuilder
+
+    path: Path = tmp_path_factory.mktemp("rhwp") / "smoke.hwpx"
+    b = HwpxBuilder()
+    b.add_heading("내부결재 시험 문서", level=1)
+    b.add_paragraph("신규 계약 체결과 관련하여 아래와 같이 보고합니다.")
+    b.add_table([["항목", "내용"], ["계약명", "시험 계약"], ["계약 금액", "1,000,000원"]])
+    b.add_paragraph("끝.")
+    b.save(str(path))
     engine = RhwpEngine()
-    return engine.load(str(SAMPLE))
+    return engine.load(str(path))
 
 
 def test_render_page_html_returns_string(doc: RhwpDocument) -> None:
