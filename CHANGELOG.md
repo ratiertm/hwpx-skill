@@ -6,6 +6,31 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## 0.18.4 — 2026-12-24
+
+> **Merged-cell read fix.** Reader and HTML converter now honor
+> `<hp:cellSpan>` when reading tables, so merged cells (colspan/rowspan)
+> survive `extract_html` / `extract_markdown` / `HwpxDocument.open`.
+
+### Fixed
+
+- `html_converter.py` and `reader.py` read `colSpan`/`rowSpan` from the
+  `<hp:tc>` **attributes**, which the HWPX standard (and our own writer)
+  never sets — merge info lives in the `<hp:cellSpan>` **child element**.
+  Result: every cell parsed as span 1, `colspan`/`rowspan` missing from
+  HTML output, and `col_idx` accumulation drifting in the reader. A
+  two-tier header like `2025년`/`2026년` (each spanning 2 columns)
+  collapsed so the second-year header shifted left — an LLM reading the
+  output would attribute H2 values to the wrong year.
+  Both paths now read the `<hp:cellSpan>` child first and fall back to
+  the tc attributes for non-standard variant files.
+  Reported indirectly via the AI Dev blog's 12-parser HWP benchmark
+  (2026-12-04), where pyhwpxlib 0.18.3 scored 82.5% on table cell
+  position / 55.5% on exact table match despite 100% content retention.
+- New regression tests: `tests/test_merged_cell_span.py` (writer emits
+  `cellSpan` child; reader parses colspan + rowspan + corrected `col`
+  index; HTML output contains `colspan`/`rowspan`).
+
 ## 0.18.3 — 2026-05-10
 
 > **MCP entry-point fix.** No behavior changes beyond the new entry point

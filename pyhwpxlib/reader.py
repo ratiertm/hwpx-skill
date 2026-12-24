@@ -280,8 +280,14 @@ def _parse_table(tbl_elem: ET.Element) -> HwpxTable:
             cell = HwpxTableCell(row=row_idx, col=col_idx)
 
             # Parse col/row span
-            cell.col_span = int(tc_elem.get("colSpan", "1"))
-            cell.row_span = int(tc_elem.get("rowSpan", "1"))
+            # 병합 정보는 <hp:cellSpan> 자식 요소가 표준; tc 속성은 변형 파일 fallback
+            span = tc_elem.find(f"{HP}cellSpan")
+            if span is not None:
+                cell.col_span = int(span.get("colSpan", "1"))
+                cell.row_span = int(span.get("rowSpan", "1"))
+            else:
+                cell.col_span = int(tc_elem.get("colSpan", "1"))
+                cell.row_span = int(tc_elem.get("rowSpan", "1"))
 
             # Cell address (if present, prefer it)
             addr = tc_elem.find(f"{HP}cellAddr")

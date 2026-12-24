@@ -4,7 +4,7 @@ Usage: python -m pyhwpxlib guide
 """
 
 GUIDE = r"""
-# pyhwpxlib v0.18.3 — LLM Quick Reference Guide
+# pyhwpxlib v0.18.4 — LLM Quick Reference Guide
 
 ## Installation
 ```
@@ -444,6 +444,7 @@ confirmation uses `render_to_png`. See `skill/hwpx-form/WORKFLOW.md` Step D.
 
 | Version | Highlights |
 |---------|-----------|
+| **0.18.4** | Merged-cell read fix — reader & HTML converter now read `<hp:cellSpan>` child element (was: tc attributes, always 1), so colspan/rowspan survive `extract_html`/`extract_markdown`/`HwpxDocument.open`; reader `col` index corrected. Benchmark-reported (table cell position 82.5% → merged headers preserved). |
 | **0.18.3** | MCP entry-point fix — `python -m pyhwpxlib.mcp_server` now works (added missing `__main__.py`). Standard Claude Desktop / Cursor MCP configs work without `.server` suffix. License-doc cleanup. |
 | **0.18.2** | License declaration — PolyForm Noncommercial 1.0.0 + Apache 2.0 (dual). No code changes; byte-identical to 0.18.1. Personal/academic/non-profit free; any commercial use (incl. small teams, freelancers) requires commercial license. Commercial inquiries: ratiertm@gmail.com |
 | **0.18.1** | 표 자동 페이지 넘기기 — `add_table(page_break="CELL"|"TABLE"|"NONE", repeat_header=False)` 노출 (Hancom UI "여러 쪽 지원" / "제목 줄 반복"). Builder/api/writer 3-layer forward. 8 신규 단위 테스트. 자간 자동조정은 0.19.0으로 deferred. |

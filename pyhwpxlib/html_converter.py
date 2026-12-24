@@ -452,8 +452,14 @@ class _HwpxToHtmlConverter:
             self.parts.append("  <tr>")
 
             for tc in tr.findall(f"{HP}tc"):
-                col_span = int(tc.get("colSpan", "1"))
-                row_span = int(tc.get("rowSpan", "1"))
+                # 병합 정보는 <hp:cellSpan> 자식 요소가 표준; tc 속성은 변형 파일 fallback
+                span = tc.find(f"{HP}cellSpan")
+                if span is not None:
+                    col_span = int(span.get("colSpan", "1"))
+                    row_span = int(span.get("rowSpan", "1"))
+                else:
+                    col_span = int(tc.get("colSpan", "1"))
+                    row_span = int(tc.get("rowSpan", "1"))
                 bf_id = tc.get("borderFillIDRef", "")
 
                 # Build cell attributes
