@@ -4,7 +4,7 @@ Usage: python -m pyhwpxlib guide
 """
 
 GUIDE = r"""
-# pyhwpxlib v0.19.3 — LLM Quick Reference Guide
+# pyhwpxlib v0.19.4 — LLM Quick Reference Guide
 
 ## Installation
 ```
@@ -164,7 +164,7 @@ convert("old.hwp", "new.hwpx")
 Converted: text, tables, header/footer, footnote/endnote contents (0.19.1+),
 picture/shape captions (0.19.2+), and object placement — textWrap, horz/vert
 align & relTo, flowWithText, allowOverlap, numberingType — read from the HWP
-GSO property bits (0.19.3+; tables still use fixed placement).
+common object property bits (pictures/shapes 0.19.3+, tables 0.19.4+).
 
 ## 7. Forms — register, fill, persist (v0.17.0+)
 
@@ -458,6 +458,7 @@ confirmation uses `render_to_png`. See `skill/hwpx-form/WORKFLOW.md` Step D.
 
 | Version | Highlights |
 |---------|-----------|
+| **0.19.4** | HWP table placement — hwp2hwpx reads table numberingType/textWrap/textFlow/sz relTo/pos (treatAsChar, affectLSpacing, flowWithText, allowOverlap, vert·horz relTo & align) from the CTRL_HEADER property bits via the same `_apply_gso_layout` (was fixed TOP_AND_BOTTOM/PARA/LEFT). Synthetic corpus: 32 tables match the original HWPX on every placement attribute. |
 | **0.19.3** | HWP object placement + structure-aware Markdown — hwp2hwpx reads textWrap/textFlow/horz·vert align & relTo/flowWithText/allowOverlap/sz relTo/numberingType from the GSO property bits (was hardcoded TOP_AND_BOTTOM/LEFT/COLUMN) for pictures, shapes, OLE, containers, textart, forms; `affectLSpacing` now written. `extract_markdown` (reader path) emits outline headings `#`, footnotes `[^N]`, captions, and tables in reading order. Synthetic markdown: all 26 cases 1.000. |
 | **0.19.2** | HWP picture/shape captions — hwp2hwpx now converts the GSO caption (LIST_HEADER + paragraphs before SHAPE_COMPONENT) to `<hp:caption>` with side/fullSz/width/gap/lastWidth. Applies to pictures, drawing shapes, OLE and containers; a shape's caption is no longer mistaken for its drawText. Benchmark synthetic HWP text 95.2→100. |
 | **0.19.1** | HWP footnote/endnote contents — hwp2hwpx now converts 'fn  '/'en  ' controls to `<hp:footNote>`/`<hp:endNote>` with their subList paragraphs (was: settings only, contents dropped). Benchmark synthetic HWP footnotes 0→100%. Floating-picture captions on HWP input still pending. |

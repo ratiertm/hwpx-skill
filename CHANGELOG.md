@@ -6,6 +6,24 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## 0.19.4 — 2026-12-24
+
+> **HWP table placement.** Tables now get their placement from the HWP
+> property bits, like pictures and shapes since 0.19.3.
+
+### Fixed
+
+- hwp2hwpx used fixed table placement (textWrap TOP_AND_BOTTOM,
+  horzRelTo PARA, horzAlign LEFT, numberingType TABLE, flowWithText =
+  treatAsChar). The table CTRL_HEADER shares the common object property
+  layout, so `_build_table_object` now calls `_apply_gso_layout`.
+- Checked against ground truth: all 32 tables in the synthetic corpus
+  match the original HWPX on every placement attribute. On 108 real HWP
+  files (1,090 tables): no conversion errors, strict validation
+  unchanged. 805 tables keep the old values; changes are mostly
+  horzRelTo COLUMN (205), numberingType NONE (31), textWrap SQUARE (12)
+  and flowWithText on floating tables.
+
 ## 0.19.3 — 2026-12-24
 
 > **HWP object placement and structure-aware Markdown.**

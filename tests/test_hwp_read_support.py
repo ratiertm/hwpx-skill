@@ -160,3 +160,28 @@ def test_extract_markdown_table_in_reading_order(tmp_path):
     assert "[^1]: 각주 내용" in md
     # extract_text 동작은 그대로 (각주 내용·마커 없음)
     assert "각주 내용" not in extract_text(str(path))
+
+
+@needs_corpus
+@pytest.mark.parametrize("name", ["02_simple_table", "07_nested_table", "10_reading_order"])
+def test_hwp_table_layout_matches_original(tmp_path, name):
+    """hwp2hwpx 표 배치 속성이 원본 HWPX와 같다 (표도 GSO 공통 속성 비트 사용)."""
+    import re
+    import zipfile
+    from pyhwpxlib.hwp2hwpx import convert
+
+    def table_layouts(path):
+        xml = zipfile.ZipFile(path).read("Contents/section0.xml").decode()
+        keys = ("numberingType", "textWrap", "textFlow", "widthRelTo", "heightRelTo",
+                "treatAsChar", "affectLSpacing", "flowWithText", "allowOverlap",
+                "vertRelTo", "horzRelTo", "vertAlign", "horzAlign")
+        out = []
+        for m in re.finditer(r"<hp:tbl ([^>]*)>.*?(<hp:sz [^>]*>).*?(<hp:pos [^>]*>)", xml, re.S):
+            attrs = dict(re.findall(r'(\w+)="([^"]*)"', " ".join(m.groups())))
+            out.append({k: attrs.get(k) for k in keys})
+        return out
+
+    out = tmp_path / "out.hwpx"
+    convert(str(pathlib.Path(_CORPUS) / f"{name}.hwp"), str(out))
+    expected = table_layouts(str(pathlib.Path(_CORPUS) / f"{name}.hwpx"))
+    assert expected and table_layouts(str(out)) == expected

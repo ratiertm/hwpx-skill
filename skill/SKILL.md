@@ -483,6 +483,7 @@ pyhwpxlib reflow-linesegs <file>              # default --mode precise (legacy)
 
 | Version | Highlights |
 |---------|------------|
+| **0.19.4** | HWP 표 배치 속성 — hwp2hwpx가 표의 번호 종류/배치 방식/크기·위치 기준/정렬/본문과 함께 이동/겹침을 CTRL_HEADER 속성 비트에서 읽음(기존 TOP_AND_BOTTOM/PARA/LEFT 고정). synthetic 표 32개 원본 HWPX와 전 속성 일치 |
 | **0.19.3** | HWP 개체 배치 속성 + 구조 유지 Markdown — hwp2hwpx가 GSO 속성 비트에서 배치 방식/정렬/기준/겹침/번호 종류를 읽음(기존 TOP_AND_BOTTOM/LEFT/COLUMN 고정), `affectLSpacing` 출력. `extract_markdown`에 개요 제목 `#`·각주 `[^N]`·캡션·표 읽기 순서 반영 |
 | **0.19.2** | HWP 그림·도형 캡션 변환 — hwp2hwpx가 GSO 캡션(SHAPE_COMPONENT 앞 LIST_HEADER+문단)을 `<hp:caption>`(side/fullSz/width/gap/lastWidth)으로 변환. 그림·도형·OLE·묶음 개체 공통, 도형 캡션이 글상자로 오인되던 문제도 방지. 벤치 synthetic HWP text 95.2→100 |
 | **0.19.1** | HWP 각주/미주 내용 변환 — hwp2hwpx가 'fn  '/'en  ' 컨트롤을 `<hp:footNote>`/`<hp:endNote>`+subList 문단으로 변환 (기존: 속성만 변환, 내용 유실). 벤치 synthetic HWP footnotes 0→100%. HWP 입력의 떠 있는 그림 캡션은 여전히 미변환 |

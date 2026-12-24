@@ -1994,25 +1994,12 @@ def _build_table_object(sub_records: List[dict], ctrl_rec: dict,
             instance_id = struct.unpack_from('<I', cd, 36)[0]
         tbl.so_id = str(instance_id) if instance_id else ""
         tbl.z_order = z_order
-        tbl.numbering_type = NumberingType.TABLE
         tbl.lock = False
-
-        # Property bit 0 = treatAsChar (isLikeWord)
-        treat_as_char = bool(prop & 0x01)
-
-        # For tables, use standard defaults matching Java output
-        # (property bit layout for textWrap/textFlow/position is complex
-        # and position info is read from separate fields after the property)
-        tbl.text_wrap = "TOP_AND_BOTTOM"
-        tbl.text_flow = "BOTH_SIDES"
 
         # Size
         sz = tbl.create_sz()
         sz.width = width
         sz.height = height
-        sz.width_rel_to = WidthRelTo.ABSOLUTE
-        sz.height_rel_to = HeightRelTo.ABSOLUTE
-        sz.protect = False
 
         try:
             tbl.dropcap_style = "None"
@@ -2023,17 +2010,11 @@ def _build_table_object(sub_records: List[dict], ctrl_rec: dict,
         except AttributeError:
             pass
 
-        # Position - use defaults for treatAsChar tables
+        # Position. 표 CTRL_HEADER는 GSO와 같은 공통 개체 속성 비트를 쓴다
+        # (numberingType/textWrap/textFlow/sz relTo/pos 전부 비트에서 읽음).
         pos = tbl.create_pos()
-        pos.treat_as_char = treat_as_char
-        pos.affect_line_spacing = False
-        pos.flow_with_text = treat_as_char  # typically true when treatAsChar
-        pos.allow_overlap = False
+        _apply_gso_layout(tbl, prop)
         pos.hold_anchor_and_so = False
-        pos.vert_rel_to = "PARA"
-        pos.horz_rel_to = "PARA"
-        pos.vert_align = "TOP"
-        pos.horz_align = "LEFT"
         pos.vert_offset = y_off
         pos.horz_offset = x_off
 
