@@ -3443,6 +3443,52 @@ def _attach_caption(obj: Any, caption_recs: List[dict],
     _build_cell_paragraphs(sub_list, caption_recs[1:], hwp)
 
 
+_VERT_REL_TO = ("PAPER", "PAGE", "PARA")
+_HORZ_REL_TO = ("PAPER", "PAGE", "COLUMN", "PARA")
+_VERT_ALIGN = ("TOP", "CENTER", "BOTTOM", "INSIDE", "OUTSIDE")
+_HORZ_ALIGN = ("LEFT", "CENTER", "RIGHT", "INSIDE", "OUTSIDE")
+_WIDTH_REL_TO = ("PAPER", "PAGE", "COLUMN", "PARA", "ABSOLUTE")
+_HEIGHT_REL_TO = ("PAPER", "PAGE", "ABSOLUTE")
+_TEXT_WRAP = ("SQUARE", "TOP_AND_BOTTOM", "BEHIND_TEXT", "IN_FRONT_OF_TEXT")
+_TEXT_FLOW = ("BOTH_SIDES", "LEFT_ONLY", "RIGHT_ONLY", "LARGEST_ONLY")
+
+
+def _pick(table: tuple, idx: int, default: str) -> str:
+    return table[idx] if 0 <= idx < len(table) else default
+
+
+def _apply_gso_layout(obj: Any, prop: int) -> None:
+    """Set textWrap/textFlow/sz/pos attributes from the GSO CTRL_HEADER property.
+
+    Bit layout (hwplib GsoHeaderProperty, HWP 5.0 spec 표 70):
+      0 treatAsChar · 2 affectLSpacing · 3-4 vertRelTo · 5-7 vertAlign ·
+      8-9 horzRelTo · 10-12 horzAlign · 13 flowWithText · 14 allowOverlap ·
+      15-17 widthRelTo · 18-19 heightRelTo · 20 protect · 21-23 textWrap ·
+      24-25 textFlow · 26-28 numberingType
+    """
+    from .objects.section.enum_types import NumberingType
+    num = (prop >> 26) & 0x7
+    obj.numbering_type = (NumberingType.NONE, NumberingType.PICTURE,
+                          NumberingType.TABLE, NumberingType.EQUATION)[num] \
+        if num < 4 else NumberingType.NONE
+    obj.text_wrap = _pick(_TEXT_WRAP, (prop >> 21) & 0x7, "TOP_AND_BOTTOM")
+    obj.text_flow = _pick(_TEXT_FLOW, (prop >> 24) & 0x3, "BOTH_SIDES")
+
+    obj.sz.width_rel_to = _pick(_WIDTH_REL_TO, (prop >> 15) & 0x7, "ABSOLUTE")
+    obj.sz.height_rel_to = _pick(_HEIGHT_REL_TO, (prop >> 18) & 0x3, "ABSOLUTE")
+    obj.sz.protect = bool(prop & (1 << 20))
+
+    pos = obj.pos
+    pos.treat_as_char = bool(prop & 0x01)
+    pos.affect_line_spacing = bool(prop & 0x04)
+    pos.vert_rel_to = _pick(_VERT_REL_TO, (prop >> 3) & 0x3, "PARA")
+    pos.vert_align = _pick(_VERT_ALIGN, (prop >> 5) & 0x7, "TOP")
+    pos.horz_rel_to = _pick(_HORZ_REL_TO, (prop >> 8) & 0x3, "COLUMN")
+    pos.horz_align = _pick(_HORZ_ALIGN, (prop >> 10) & 0x7, "LEFT")
+    pos.flow_with_text = bool(prop & (1 << 13))
+    pos.allow_overlap = bool(prop & (1 << 14))
+
+
 def _read_sc_matrices(sc_data: bytes, is_container: bool = False):
     """Read rendering matrices from ShapeComponent binary data.
 
@@ -3608,28 +3654,16 @@ def _try_build_picture(shape_info: dict, hwp: '_HWPDocument') -> Optional[Any]:
     pic.reverse = False
     pic.so_id = "0"
     pic.z_order = shape_info['z_order']
-    pic.text_wrap = "TOP_AND_BOTTOM"
-    pic.text_flow = "BOTH_SIDES"
     pic.lock = False
 
     pic.sz = ShapeSize()
     pic.sz.width = shape_info['width']
     pic.sz.height = shape_info['height']
-    pic.sz.width_rel_to = "ABSOLUTE"
-    pic.sz.height_rel_to = "ABSOLUTE"
-    pic.sz.protect = False
 
     pic.pos = ShapePosition()
-    pic.pos.treat_as_char = bool(shape_info['property'] & 0x01)
-    pic.pos.affect_line_spacing = bool(shape_info['property'] & 0x02)
-    pic.pos.vert_rel_to = "PARA"
-    pic.pos.horz_rel_to = "COLUMN"
-    pic.pos.vert_align = "TOP"
-    pic.pos.horz_align = "LEFT"
     pic.pos.vert_offset = shape_info['y_offset']
     pic.pos.horz_offset = shape_info['x_offset']
-    pic.pos.flow_with_text = False
-    pic.pos.allow_overlap = True
+    _apply_gso_layout(pic, shape_info['property'])
     pic.pos.hold_anchor_and_so = False
 
     pic.out_margin = LeftRightTopBottom(ObjectType.hp_outMargin)
@@ -3721,30 +3755,18 @@ def _build_drawing_object(shape_info: dict, sc_type_id: int,
     # ShapeObject common properties
     obj.so_id = "0"
     obj.z_order = shape_info['z_order']
-    obj.text_wrap = "TOP_AND_BOTTOM"
-    obj.text_flow = "BOTH_SIDES"
     obj.lock = False
 
     # Size
     obj.sz = ShapeSize()
     obj.sz.width = shape_info['width']
     obj.sz.height = shape_info['height']
-    obj.sz.width_rel_to = "ABSOLUTE"
-    obj.sz.height_rel_to = "ABSOLUTE"
-    obj.sz.protect = False
 
     # Position
     obj.pos = ShapePosition()
-    obj.pos.treat_as_char = bool(shape_info['property'] & 0x01)
-    obj.pos.affect_line_spacing = bool(shape_info['property'] & 0x02)
-    obj.pos.vert_rel_to = "PARA"
-    obj.pos.horz_rel_to = "COLUMN"
-    obj.pos.vert_align = "TOP"
-    obj.pos.horz_align = "LEFT"
     obj.pos.vert_offset = shape_info['y_offset']
     obj.pos.horz_offset = shape_info['x_offset']
-    obj.pos.flow_with_text = False
-    obj.pos.allow_overlap = True
+    _apply_gso_layout(obj, shape_info['property'])
     obj.pos.hold_anchor_and_so = False
 
     # Out margins
@@ -4046,28 +4068,16 @@ def _build_ole_object(shape_info: dict, hwp: '_HWPDocument') -> Optional[Any]:
     ole = OLE()
     ole.so_id = "0"
     ole.z_order = shape_info['z_order']
-    ole.text_wrap = "TOP_AND_BOTTOM"
-    ole.text_flow = "BOTH_SIDES"
     ole.lock = False
 
     ole.sz = ShapeSize()
     ole.sz.width = shape_info['width']
     ole.sz.height = shape_info['height']
-    ole.sz.width_rel_to = "ABSOLUTE"
-    ole.sz.height_rel_to = "ABSOLUTE"
-    ole.sz.protect = False
 
     ole.pos = ShapePosition()
-    ole.pos.treat_as_char = bool(shape_info['property'] & 0x01)
-    ole.pos.affect_line_spacing = bool(shape_info['property'] & 0x02)
-    ole.pos.vert_rel_to = "PARA"
-    ole.pos.horz_rel_to = "COLUMN"
-    ole.pos.vert_align = "TOP"
-    ole.pos.horz_align = "LEFT"
     ole.pos.vert_offset = shape_info['y_offset']
     ole.pos.horz_offset = shape_info['x_offset']
-    ole.pos.flow_with_text = False
-    ole.pos.allow_overlap = True
+    _apply_gso_layout(ole, shape_info['property'])
     ole.pos.hold_anchor_and_so = False
 
     ole.out_margin = LeftRightTopBottom(ObjectType.hp_outMargin)
@@ -4113,28 +4123,16 @@ def _build_container_object(shape_info: dict, hwp: '_HWPDocument') -> Optional[A
     container = Container()
     container.so_id = "0"
     container.z_order = shape_info['z_order']
-    container.text_wrap = "TOP_AND_BOTTOM"
-    container.text_flow = "BOTH_SIDES"
     container.lock = False
 
     container.sz = ShapeSize()
     container.sz.width = shape_info['width']
     container.sz.height = shape_info['height']
-    container.sz.width_rel_to = "ABSOLUTE"
-    container.sz.height_rel_to = "ABSOLUTE"
-    container.sz.protect = False
 
     container.pos = ShapePosition()
-    container.pos.treat_as_char = bool(shape_info['property'] & 0x01)
-    container.pos.affect_line_spacing = bool(shape_info['property'] & 0x02)
-    container.pos.vert_rel_to = "PARA"
-    container.pos.horz_rel_to = "PARA"
-    container.pos.vert_align = "TOP"
-    container.pos.horz_align = "LEFT"
     container.pos.vert_offset = shape_info['y_offset']
     container.pos.horz_offset = shape_info['x_offset']
-    container.pos.flow_with_text = False
-    container.pos.allow_overlap = True
+    _apply_gso_layout(container, shape_info['property'])
     container.pos.hold_anchor_and_so = False
 
     container.out_margin = LeftRightTopBottom(ObjectType.hp_outMargin)
@@ -4288,28 +4286,16 @@ def _build_textart_object(shape_info: dict, hwp: '_HWPDocument') -> Optional[Any
     ta = TextArt()
     ta.so_id = "0"
     ta.z_order = shape_info['z_order']
-    ta.text_wrap = "TOP_AND_BOTTOM"
-    ta.text_flow = "BOTH_SIDES"
     ta.lock = False
 
     ta.sz = ShapeSize()
     ta.sz.width = shape_info['width']
     ta.sz.height = shape_info['height']
-    ta.sz.width_rel_to = "ABSOLUTE"
-    ta.sz.height_rel_to = "ABSOLUTE"
-    ta.sz.protect = False
 
     ta.pos = ShapePosition()
-    ta.pos.treat_as_char = bool(shape_info['property'] & 0x01)
-    ta.pos.affect_line_spacing = bool(shape_info['property'] & 0x02)
-    ta.pos.vert_rel_to = "PARA"
-    ta.pos.horz_rel_to = "COLUMN"
-    ta.pos.vert_align = "TOP"
-    ta.pos.horz_align = "LEFT"
     ta.pos.vert_offset = shape_info['y_offset']
     ta.pos.horz_offset = shape_info['x_offset']
-    ta.pos.flow_with_text = False
-    ta.pos.allow_overlap = True
+    _apply_gso_layout(ta, shape_info['property'])
     ta.pos.hold_anchor_and_so = False
 
     ta.out_margin = LeftRightTopBottom(ObjectType.hp_outMargin)
@@ -4443,28 +4429,16 @@ def _build_form_object(sub_records: List[dict], ctrl_rec: dict,
 
     obj.so_id = "0"
     obj.z_order = 0
-    obj.text_wrap = "TOP_AND_BOTTOM"
-    obj.text_flow = "BOTH_SIDES"
     obj.lock = False
 
     obj.sz = ShapeSize()
     obj.sz.width = width
     obj.sz.height = height
-    obj.sz.width_rel_to = "ABSOLUTE"
-    obj.sz.height_rel_to = "ABSOLUTE"
-    obj.sz.protect = False
 
     obj.pos = ShapePosition()
-    obj.pos.treat_as_char = bool(gso_prop & 0x01)
-    obj.pos.affect_line_spacing = bool(gso_prop & 0x02)
-    obj.pos.vert_rel_to = "PARA"
-    obj.pos.horz_rel_to = "COLUMN"
-    obj.pos.vert_align = "TOP"
-    obj.pos.horz_align = "LEFT"
     obj.pos.vert_offset = y_offset
     obj.pos.horz_offset = x_offset
-    obj.pos.flow_with_text = False
-    obj.pos.allow_overlap = True
+    _apply_gso_layout(obj, gso_prop)
     obj.pos.hold_anchor_and_so = False
 
     obj.out_margin = LeftRightTopBottom(ObjectType.hp_outMargin)

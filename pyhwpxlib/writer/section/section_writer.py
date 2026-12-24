@@ -592,7 +592,7 @@ def _write_shape_object_children(xsb: XMLStringBuilder, so: Any) -> None:
     if pos is not None:
         xsb.open_element(EN.hp_pos)
         xsb.attribute(AN.treatAsChar, pos.treatAsChar if hasattr(pos, "treatAsChar") else getattr(pos, "treat_as_char", None))
-        xsb.attribute(AN.affectLSpacing, pos.affectLSpacing if hasattr(pos, "affectLSpacing") else getattr(pos, "affect_l_spacing", None))
+        xsb.attribute(AN.affectLSpacing, pos.affectLSpacing if hasattr(pos, "affectLSpacing") else getattr(pos, "affect_l_spacing", getattr(pos, "affect_line_spacing", None)))
         xsb.attribute(AN.flowWithText, pos.flowWithText if hasattr(pos, "flowWithText") else getattr(pos, "flow_with_text", None))
         xsb.attribute(AN.allowOverlap, pos.allowOverlap if hasattr(pos, "allowOverlap") else getattr(pos, "allow_overlap", None))
         xsb.attribute(AN.holdAnchorAndSO, pos.holdAnchorAndSO if hasattr(pos, "holdAnchorAndSO") else getattr(pos, "hold_anchor_and_so", None))

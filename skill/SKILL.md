@@ -321,6 +321,7 @@ MCP `hwpx_from_json` 도 새 schema 자동 지원 (signature 무변경).
 | 공문 1페이지 자동 맞춤 | `GongmunBuilder(doc, autofit=True).save()` |
 | 공문 규정 검증 | `validate_file("doc.hwpx")` (ERROR/WARNING/INFO) |
 | 텍스트 읽기 | `extract_text()` |
+| 구조 유지 Markdown (v0.19.3+) | `extract_markdown()` — 개요 제목 `#`, 표 읽기 순서+캡션, 각주 `[^N]` |
 | 편집 | `unpack → replace → pack` |
 | **JSON → HWPX (v0.15.0+)** | `from_json(data, "out.hwpx")` — 19/19 builder 메서드 전부 도달 |
 | **HWPX → JSON** | `to_json("doc.hwpx")` — image/footnote/equation/shape 자동 식별 |
@@ -482,6 +483,7 @@ pyhwpxlib reflow-linesegs <file>              # default --mode precise (legacy)
 
 | Version | Highlights |
 |---------|------------|
+| **0.19.3** | HWP 개체 배치 속성 + 구조 유지 Markdown — hwp2hwpx가 GSO 속성 비트에서 배치 방식/정렬/기준/겹침/번호 종류를 읽음(기존 TOP_AND_BOTTOM/LEFT/COLUMN 고정), `affectLSpacing` 출력. `extract_markdown`에 개요 제목 `#`·각주 `[^N]`·캡션·표 읽기 순서 반영 |
 | **0.19.2** | HWP 그림·도형 캡션 변환 — hwp2hwpx가 GSO 캡션(SHAPE_COMPONENT 앞 LIST_HEADER+문단)을 `<hp:caption>`(side/fullSz/width/gap/lastWidth)으로 변환. 그림·도형·OLE·묶음 개체 공통, 도형 캡션이 글상자로 오인되던 문제도 방지. 벤치 synthetic HWP text 95.2→100 |
 | **0.19.1** | HWP 각주/미주 내용 변환 — hwp2hwpx가 'fn  '/'en  ' 컨트롤을 `<hp:footNote>`/`<hp:endNote>`+subList 문단으로 변환 (기존: 속성만 변환, 내용 유실). 벤치 synthetic HWP footnotes 0→100%. HWP 입력의 떠 있는 그림 캡션은 여전히 미변환 |
 | **0.19.0** | HWP 5.0 읽기 — extract_text/markdown/html·HwpxDocument.open·CLI hwpx2html/text가 .hwp 직접 수용 (매직 바이트 판별 → hwp2hwpx 임시 변환, `pip install pyhwpxlib[hwp]`). 벤치 공공 HWP 93건 text 98.6/order 99.7. 한계: HWP 입력의 각주 내용·떠 있는 그림 캡션은 변환 중 유실 |

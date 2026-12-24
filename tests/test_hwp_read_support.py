@@ -77,3 +77,86 @@ def test_hwp_floating_picture_caption_preserved():
     nxt = html.index("안내문은 입구에 있다")
     # 캡션은 앵커 문단 뒤, 다음 문단 앞
     assert body < cap < nxt
+
+
+def test_gso_layout_bits_mapping():
+    """GSO CTRL_HEADER 속성 비트 → textWrap/pos/sz 매핑 (0.19.3)."""
+    from types import SimpleNamespace
+    from pyhwpxlib.hwp2hwpx import _apply_gso_layout
+
+    obj = SimpleNamespace(sz=SimpleNamespace(), pos=SimpleNamespace())
+    # 13_floating_caption 그림의 실제 속성값
+    _apply_gso_layout(obj, 0x240A2B10)
+    assert obj.text_wrap == "SQUARE"
+    assert obj.text_flow == "BOTH_SIDES"
+    assert obj.numbering_type.value == "PICTURE"
+    assert obj.sz.width_rel_to == "ABSOLUTE"
+    assert obj.sz.height_rel_to == "ABSOLUTE"
+    assert obj.sz.protect is False
+    p = obj.pos
+    assert (p.treat_as_char, p.affect_line_spacing) == (False, False)
+    assert (p.vert_rel_to, p.vert_align) == ("PARA", "TOP")
+    assert (p.horz_rel_to, p.horz_align) == ("PARA", "RIGHT")
+    assert (p.flow_with_text, p.allow_overlap) == (True, False)
+
+    # 글자처럼 취급 + 줄간격 반영 + 글 앞으로 + 겹침 허용
+    _apply_gso_layout(obj, 0x01 | 0x04 | (3 << 21) | (1 << 14))
+    assert obj.text_wrap == "IN_FRONT_OF_TEXT"
+    assert (obj.pos.treat_as_char, obj.pos.affect_line_spacing) == (True, True)
+    assert obj.pos.allow_overlap is True
+
+
+@needs_corpus
+def test_hwp_floating_picture_layout_preserved(tmp_path):
+    """hwp2hwpx 그림 배치가 원본 HWPX와 같다 (0.19.3)."""
+    import re
+    import zipfile
+    from pyhwpxlib.hwp2hwpx import convert
+
+    out = tmp_path / "out.hwpx"
+    convert(str(pathlib.Path(_CORPUS) / "13_floating_caption.hwp"), str(out))
+    xml = zipfile.ZipFile(out).read("Contents/section0.xml").decode()
+    pic = re.search(r"<hp:pic [^>]*>", xml).group(0)
+    pos = re.search(r"<hp:pos [^>]*>", xml).group(0)
+    assert 'textWrap="SQUARE"' in pic and 'numberingType="PICTURE"' in pic
+    for attr in ('affectLSpacing="0"', 'flowWithText="1"', 'allowOverlap="0"',
+                 'horzRelTo="PARA"', 'horzAlign="RIGHT"'):
+        assert attr in pos
+
+
+@needs_corpus
+def test_extract_markdown_headings_footnotes_captions():
+    """reader 경로 extract_markdown: 개요 제목·각주·캡션 (0.19.3)."""
+    from pyhwpxlib.reader import extract_markdown
+
+    md = extract_markdown(str(pathlib.Path(_CORPUS) / "01_paragraphs.hwp"))
+    assert any(line.startswith("# ") for line in md.splitlines())
+
+    md = extract_markdown(str(pathlib.Path(_CORPUS) / "09_footnotes.hwpx"))
+    assert "디지털플랫폼정부 실현계획을 발표했다.[^1]" in md
+    assert "[^1]: 2023년 4월 14일 대통령 주재 회의에서 발표" in md
+    assert "[^2]: 행정안전부·과학기술정보통신부 공동 지침" in md
+
+    md = extract_markdown(str(pathlib.Path(_CORPUS) / "13_floating_caption.hwp"))
+    assert md.index("저녁까지 문을 연다") < md.index("그림 1. 야간 개관 안내") \
+        < md.index("안내문은 입구에 있다")
+
+
+def test_extract_markdown_table_in_reading_order(tmp_path):
+    """표는 섹션 끝이 아니라 앵커 문단 위치에 출력된다 (0.19.3)."""
+    from pyhwpxlib.builder import HwpxBuilder
+    from pyhwpxlib.reader import extract_markdown, extract_text
+
+    b = HwpxBuilder()
+    b.add_paragraph("표 앞 문단")
+    b.add_table([["항목", "값"], ["A", "1"]])
+    b.add_paragraph("표 뒤 문단")
+    b.add_footnote("각주 내용")
+    path = tmp_path / "order.hwpx"
+    b.save(str(path))
+
+    md = extract_markdown(str(path))
+    assert md.index("표 앞 문단") < md.index("| 항목 | 값 |") < md.index("표 뒤 문단")
+    assert "[^1]: 각주 내용" in md
+    # extract_text 동작은 그대로 (각주 내용·마커 없음)
+    assert "각주 내용" not in extract_text(str(path))

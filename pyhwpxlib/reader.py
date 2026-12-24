@@ -54,12 +54,22 @@ def _normalize_ns(raw: bytes) -> bytes:
 # ---------------------------------------------------------------------------
 
 @dataclass
+class HwpxNote:
+    """A footnote/endnote anchored in a run (0.19.3)."""
+    kind: str = "footnote"      # "footnote" | "endnote"
+    number: str = ""
+    text: str = ""
+
+
+@dataclass
 class HwpxRun:
     """A text run within a paragraph."""
     char_pr_id_ref: str = "0"
     text: str = ""
     is_table: bool = False
     is_shape: bool = False
+    # (offset in ``text``, note) — 각주/미주 anchor 위치 (0.19.3)
+    notes: List[tuple] = field(default_factory=list)
 
 
 @dataclass
@@ -69,10 +79,21 @@ class HwpxParagraph:
     para_pr_id_ref: str = "0"
     style_id_ref: str = "0"
     runs: List[HwpxRun] = field(default_factory=list)
+    # 0.19.3: 개요 수준(1~6, 0=본문), 문단에 직접 들어 있는 표(읽기 순서),
+    # 그림·도형 캡션 텍스트
+    heading_level: int = 0
+    tables: List["HwpxTable"] = field(default_factory=list)
+    captions: List[str] = field(default_factory=list)
 
     @property
     def text(self) -> str:
         return "".join(r.text for r in self.runs if not r.is_table and not r.is_shape)
+
+    @property
+    def notes(self) -> List[HwpxNote]:
+        """Footnotes/endnotes anchored in this paragraph's text runs."""
+        return [n for r in self.runs if not r.is_table and not r.is_shape
+                for _, n in r.notes]
 
 
 @dataclass
@@ -92,6 +113,8 @@ class HwpxTable:
     rows: int = 0
     cols: int = 0
     cells: List[HwpxTableCell] = field(default_factory=list)
+    caption: str = ""               # 0.19.3
+    caption_side: str = "BOTTOM"    # LEFT/RIGHT/TOP/BOTTOM
 
     def to_2d(self) -> List[List[str]]:
         """Return row-major 2D list of cell text values."""
@@ -145,10 +168,12 @@ class HwpxDocument:
                 # Fallback: look in content.hpf manifest
                 section_names = _find_sections_from_manifest(zf)
 
+            style_levels, para_pr_levels = _read_outline_levels(zf)
+
             for sec_name in section_names:
                 raw = _normalize_ns(zf.read(sec_name))
                 root = ET.fromstring(raw)
-                section = _parse_section(root)
+                section = _parse_section(root, style_levels, para_pr_levels)
                 doc.sections.append(section)
 
             # Collect BinData image paths
@@ -209,12 +234,38 @@ def _find_sections_from_manifest(zf: zipfile.ZipFile) -> List[str]:
     return sorted(section_names)
 
 
-def _parse_section(root: ET.Element) -> HwpxSection:
+def _read_outline_levels(zf: zipfile.ZipFile) -> tuple:
+    """header.xml → (styleID→level, paraPrID→level). html_converter와 같은 규칙."""
+    from pyhwpxlib.html_converter import _parse_outline_levels
+
+    style_levels: dict = {}
+    para_pr_levels: dict = {}
+    for name in zf.namelist():
+        if not name.lower().endswith("header.xml"):
+            continue
+        try:
+            root = ET.fromstring(_normalize_ns(zf.read(name)))
+        except ET.ParseError:
+            continue
+        sty, ppr = _parse_outline_levels(root)
+        style_levels.update(sty)
+        para_pr_levels.update(ppr)
+    return style_levels, para_pr_levels
+
+
+def _parse_section(root: ET.Element, style_levels: Optional[dict] = None,
+                   para_pr_levels: Optional[dict] = None) -> HwpxSection:
     """Parse a section XML root element into HwpxSection."""
     section = HwpxSection()
+    style_levels = style_levels or {}
+    para_pr_levels = para_pr_levels or {}
 
     for p_elem in root.findall(f"{HP}p"):
         para = _parse_paragraph(p_elem)
+        para.heading_level = (
+            style_levels.get(para.style_id_ref, 0)
+            or para_pr_levels.get(para.para_pr_id_ref, 0)
+        )
         section.paragraphs.append(para)
 
         # Find tables inside this paragraph
@@ -225,8 +276,12 @@ def _parse_section(root: ET.Element) -> HwpxSection:
     return section
 
 
-def _parse_paragraph(p_elem: ET.Element) -> HwpxParagraph:
-    """Parse an <hp:p> element into HwpxParagraph."""
+def _parse_paragraph(p_elem: ET.Element, collect_objects: bool = True) -> HwpxParagraph:
+    """Parse an <hp:p> element into HwpxParagraph.
+
+    ``collect_objects``: 문단 직속 표/캡션 수집 여부 (셀 문단은 False —
+    중첩 표는 바깥 표 쪽에서 이미 수집되므로 중복 파싱 방지).
+    """
     para = HwpxParagraph(
         id=p_elem.get("id", ""),
         para_pr_id_ref=p_elem.get("paraPrIDRef", "0"),
@@ -238,8 +293,10 @@ def _parse_paragraph(p_elem: ET.Element) -> HwpxParagraph:
             char_pr_id_ref=run_elem.get("charPrIDRef", "0"),
         )
 
-        # Collect text from <hp:t> children of the run
+        # Collect text from <hp:t> children of the run; 각주/미주 ctrl은
+        # 내용을 HwpxNote로, anchor 위치(텍스트 offset)와 함께 기록
         text_parts: list[str] = []
+        offset = 0
         for child in run_elem:
             if child.tag == f"{HP}t":
                 # Collect all text content within <hp:t>, including tail text
@@ -247,6 +304,25 @@ def _parse_paragraph(p_elem: ET.Element) -> HwpxParagraph:
                 t_text = _collect_t_text(child)
                 if t_text:
                     text_parts.append(t_text)
+                    offset += len(t_text)
+            elif child.tag == f"{HP}ctrl":
+                for kind, tag in (("footnote", "footNote"), ("endnote", "endNote")):
+                    for note_elem in child.findall(f"{HP}{tag}"):
+                        note_text = " ".join(
+                            t for t in (_collect_t_text(t_el)
+                                        for t_el in note_elem.findall(f".//{HP}t"))
+                            if t
+                        ).strip()
+                        if note_text:
+                            run.notes.append((offset, HwpxNote(
+                                kind=kind, number=note_elem.get("number", ""),
+                                text=note_text)))
+            elif not collect_objects:
+                continue
+            elif child.tag in _CAPTIONED_SHAPES:
+                cap = _caption_text(child)
+                if cap:
+                    para.captions.append(cap)
 
         run.text = "".join(text_parts)
 
@@ -260,6 +336,11 @@ def _parse_paragraph(p_elem: ET.Element) -> HwpxParagraph:
             run.is_shape = True
 
         para.runs.append(run)
+
+    if collect_objects:
+        # 문단 안의 모든 표(셀 안 중첩 표, 도형 글상자 안 표 포함), 문서 순서 —
+        # section.tables와 같은 집합
+        para.tables = [_parse_table(t) for t in p_elem.iter(f"{HP}tbl")]
 
     return para
 
@@ -281,9 +362,31 @@ def _collect_t_text(t_elem: ET.Element) -> str:
     return "".join(parts)
 
 
+_CAPTIONED_SHAPES = {
+    f"{HP}{t}" for t in ("pic", "rect", "ellipse", "arc", "polygon", "curve",
+                         "line", "connectLine", "container", "ole", "textart",
+                         "equation")
+}
+
+
+def _caption_text(elem: ET.Element) -> str:
+    """개체의 직계 <hp:caption> 텍스트 (없으면 "")."""
+    parts: list[str] = []
+    for caption in elem.findall(f"{HP}caption"):
+        for t_el in caption.findall(f".//{HP}t"):
+            t = _collect_t_text(t_el)
+            if t:
+                parts.append(t)
+    return "".join(parts).strip()
+
+
 def _parse_table(tbl_elem: ET.Element) -> HwpxTable:
     """Parse an <hp:tbl> element into HwpxTable."""
     table = HwpxTable()
+    table.caption = _caption_text(tbl_elem)
+    cap_elem = tbl_elem.find(f"{HP}caption")
+    if cap_elem is not None:
+        table.caption_side = cap_elem.get("side", "BOTTOM")
 
     all_cells: list[HwpxTableCell] = []
     row_idx = 0
@@ -320,7 +423,7 @@ def _parse_table(tbl_elem: ET.Element) -> HwpxTable:
 
             # Parse cell paragraphs
             for cp_elem in tc_elem.findall(f".//{HP}p"):
-                cell.paragraphs.append(_parse_paragraph(cp_elem))
+                cell.paragraphs.append(_parse_paragraph(cp_elem, collect_objects=False))
 
             all_cells.append(cell)
             col_idx += cell.col_span
@@ -362,39 +465,80 @@ def extract_text(filepath: str, separator: str = "\n") -> str:
     return separator.join(parts)
 
 
+def _md_table(table: HwpxTable) -> List[str]:
+    grid = table.to_2d()
+    if not grid:
+        return []
+    header = grid[0]
+    out = ["| " + " | ".join(header) + " |",
+           "| " + " | ".join("---" for _ in header) + " |"]
+    for row in grid[1:]:
+        padded = row + [""] * max(0, len(header) - len(row))
+        out.append("| " + " | ".join(padded[:len(header)]) + " |")
+    return out
+
+
+def _md_paragraph_text(para: HwpxParagraph, notes: List[HwpxNote]) -> str:
+    """Paragraph text with ``[^N]`` markers at footnote/endnote anchors."""
+    parts: list[str] = []
+    for run in para.runs:
+        if run.is_table or run.is_shape:
+            continue
+        pos = 0
+        for offset, note in run.notes:
+            parts.append(run.text[pos:offset])
+            notes.append(note)
+            parts.append(f"[^{len(notes)}]")
+            pos = offset
+        parts.append(run.text[pos:])
+    return "".join(parts)
+
+
 def extract_markdown(filepath: str) -> str:
     """Extract content from HWPX file as Markdown.
 
-    Paragraphs become plain text lines; tables become Markdown tables.
+    - 개요 문단(개요 N 스타일 / paraPr heading OUTLINE) → ``#``~``######``
+    - 표는 읽기 순서대로 앵커 문단 뒤에, 표 캡션은 side=TOP이면 앞·아니면 뒤
+    - 그림·도형 캡션은 문단 텍스트 뒤
+    - 각주/미주는 본문에 ``[^N]`` 마커, 문서 끝에 ``[^N]: 내용``
     """
     doc = HwpxDocument.open(filepath)
     lines: list[str] = []
+    notes: list[HwpxNote] = []
+
+    def block(text: str) -> None:
+        lines.append(text)
+        lines.append("")
 
     for sec_idx, section in enumerate(doc.sections):
         if sec_idx > 0:
-            lines.append("---")
-            lines.append("")
-
-        table_idx = 0
+            block("---")
 
         for para in section.paragraphs:
-            t = para.text
-            if t:
-                lines.append(t)
-                lines.append("")
+            t = _md_paragraph_text(para, notes)
+            if t.strip():
+                if para.heading_level:
+                    t = "#" * para.heading_level + " " + t.strip()
+                block(t)
 
-        for table in section.tables:
-            grid = table.to_2d()
-            if grid:
-                # Header row
-                header = grid[0]
-                lines.append("| " + " | ".join(header) + " |")
-                lines.append("| " + " | ".join("---" for _ in header) + " |")
-                # Data rows
-                for row in grid[1:]:
-                    padded = row + [""] * max(0, len(header) - len(row))
-                    lines.append("| " + " | ".join(padded[:len(header)]) + " |")
-                lines.append("")
+            for table in para.tables:
+                top = table.caption and table.caption_side == "TOP"
+                if top:
+                    block(table.caption)
+                md = _md_table(table)
+                if md:
+                    lines.extend(md)
+                    lines.append("")
+                if table.caption and not top:
+                    block(table.caption)
+
+            for cap in para.captions:
+                block(cap)
+
+    if notes:
+        for i, note in enumerate(notes, 1):
+            lines.append(f"[^{i}]: {note.text}")
+        lines.append("")
 
     return "\n".join(lines).rstrip()
 

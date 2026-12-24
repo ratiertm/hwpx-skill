@@ -6,6 +6,42 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## 0.19.3 — 2026-12-24
+
+> **HWP object placement and structure-aware Markdown.**
+
+### Fixed
+
+- hwp2hwpx hardcoded object placement (textWrap TOP_AND_BOTTOM,
+  horzAlign LEFT, horzRelTo COLUMN, flowWithText 0, allowOverlap 1).
+  New `_apply_gso_layout` reads the GSO CTRL_HEADER property bits
+  (treatAsChar, affectLSpacing, vert/horz relTo and align, flowWithText,
+  allowOverlap, width/height relTo, protect, textWrap, textFlow,
+  numberingType) for pictures, drawing shapes, OLE, containers, textart
+  and form objects. affectLSpacing was read from the wrong bit (0x02 →
+  0x04). Tables keep fixed placement for now.
+- The section writer never emitted `affectLSpacing` (looked up
+  `affect_l_spacing`, model field is `affect_line_spacing`).
+- Checked on 108 real HWP files: no conversion errors, strict validation
+  unchanged (78/108); 87 of 696 objects now keep their own wrap mode.
+
+### Changed
+
+- `extract_markdown` (reader path) now emits outline headings as
+  `#`…`######` (header.xml outline style / paraPr heading OUTLINE — no
+  font-size heuristic), footnotes/endnotes as `[^N]` markers plus
+  `[^N]: text` at the end, table captions (before for side=TOP, else
+  after), picture/shape captions after the paragraph text, and tables at
+  their anchor paragraph in reading order instead of at the end of the
+  section (same table set as before, including nested and text-box
+  tables).
+- New reader fields: `HwpxParagraph.heading_level / tables / captions /
+  notes`, `HwpxRun.notes`, `HwpxTable.caption / caption_side`,
+  `HwpxNote`. `extract_text` and `HwpxParagraph.text` are unchanged.
+- Benchmark checker on the synthetic corpus via `extract_markdown`:
+  all 26 HWP/HWPX cases score 1.000 (headings 0 → 1, footnotes 0 → 1,
+  case 13 text 0.667 → 1).
+
 ## 0.19.2 — 2026-12-24
 
 > **HWP picture/shape captions.** The hwp2hwpx converter now emits

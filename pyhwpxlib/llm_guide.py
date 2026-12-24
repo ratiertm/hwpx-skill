@@ -4,7 +4,7 @@ Usage: python -m pyhwpxlib guide
 """
 
 GUIDE = r"""
-# pyhwpxlib v0.19.2 — LLM Quick Reference Guide
+# pyhwpxlib v0.19.3 — LLM Quick Reference Guide
 
 ## Installation
 ```
@@ -120,7 +120,17 @@ visualize these — verify in Hancom Office (Critical Rule #12).
 ## 4. Read existing documents
 ```python
 from pyhwpxlib.api import extract_text
-text = extract_text("doc.hwpx")
+text = extract_text("doc.hwpx")          # plain text (.hwp also accepted)
+
+from pyhwpxlib.api import extract_markdown
+md = extract_markdown("doc.hwpx")         # v0.19.3+: structure-aware Markdown
+# - outline paragraphs (style "개요 N"/"Outline N", paraPr heading OUTLINE)
+#   → "#"…"######" (font-size heuristic NOT applied; HwpxBuilder
+#   add_heading output stays a plain line)
+# - tables in reading order at their anchor paragraph (incl. nested /
+#   text-box tables); table caption before (side=TOP) or after
+# - picture/shape captions right after the paragraph text
+# - footnotes/endnotes: "[^N]" at the anchor, "[^N]: text" at the end
 
 from pyhwpxlib.json_io.overlay import extract_overlay
 overlay = extract_overlay("doc.hwpx")
@@ -151,6 +161,10 @@ apply_overlay("doc.hwpx", o, "out.hwpx")
 from pyhwpxlib.hwp2hwpx import convert
 convert("old.hwp", "new.hwpx")
 ```
+Converted: text, tables, header/footer, footnote/endnote contents (0.19.1+),
+picture/shape captions (0.19.2+), and object placement — textWrap, horz/vert
+align & relTo, flowWithText, allowOverlap, numberingType — read from the HWP
+GSO property bits (0.19.3+; tables still use fixed placement).
 
 ## 7. Forms — register, fill, persist (v0.17.0+)
 
@@ -444,6 +458,7 @@ confirmation uses `render_to_png`. See `skill/hwpx-form/WORKFLOW.md` Step D.
 
 | Version | Highlights |
 |---------|-----------|
+| **0.19.3** | HWP object placement + structure-aware Markdown — hwp2hwpx reads textWrap/textFlow/horz·vert align & relTo/flowWithText/allowOverlap/sz relTo/numberingType from the GSO property bits (was hardcoded TOP_AND_BOTTOM/LEFT/COLUMN) for pictures, shapes, OLE, containers, textart, forms; `affectLSpacing` now written. `extract_markdown` (reader path) emits outline headings `#`, footnotes `[^N]`, captions, and tables in reading order. Synthetic markdown: all 26 cases 1.000. |
 | **0.19.2** | HWP picture/shape captions — hwp2hwpx now converts the GSO caption (LIST_HEADER + paragraphs before SHAPE_COMPONENT) to `<hp:caption>` with side/fullSz/width/gap/lastWidth. Applies to pictures, drawing shapes, OLE and containers; a shape's caption is no longer mistaken for its drawText. Benchmark synthetic HWP text 95.2→100. |
 | **0.19.1** | HWP footnote/endnote contents — hwp2hwpx now converts 'fn  '/'en  ' controls to `<hp:footNote>`/`<hp:endNote>` with their subList paragraphs (was: settings only, contents dropped). Benchmark synthetic HWP footnotes 0→100%. Floating-picture captions on HWP input still pending. |
 | **0.19.0** | HWP 5.0 read support — `extract_text`/`extract_markdown`/`extract_html`/`HwpxDocument.open`/`convert_hwpx_to_html` and CLI `hwpx2html`/`text` accept .hwp directly (magic-byte detection, auto hwp2hwpx temp conversion; `pip install pyhwpxlib[hwp]` for olefile). Benchmark public HWP 93: text 98.6 / order 99.7. Known limits on HWP input: footnote contents and floating-picture captions are lost in conversion. |
