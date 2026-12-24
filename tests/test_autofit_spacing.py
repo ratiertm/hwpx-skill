@@ -123,11 +123,13 @@ def test_find_splits():
 
 
 # ── 문서 단위 ───────────────────────────────────────────────────────
-def _make_doc(tmp_path, split_word="저녁까지", cut=2, slack=200, lines_width=None):
+def _make_doc(tmp_path, split_word="저녁까지", cut=2, slack=200, lines_width=None,
+              store_scale=1.0, linesegs=True, mutate=None, text=None):
     """TEXT 한 문단 문서. split_word 의 cut 글자 뒤에서 줄이 나뉘도록 lineseg 를 주입한다.
 
     가용 폭 = 첫 줄 내용 폭 + slack — 조판 모델이 같은 줄 나눔을 내도록 맞춘 값.
     """
+    TEXT = text or globals()["TEXT"]
     path = tmp_path / "src.hwpx"
     b = HwpxBuilder()
     b.add_paragraph(TEXT)
@@ -147,15 +149,19 @@ def _make_doc(tmp_path, split_word="저녁까지", cut=2, slack=200, lines_width
     ws, _ = model.widths(styles)
     pos = TEXT.index(split_word) + cut
     width = lines_width or int(sum(ws[:pos])) + slack
-    lsa = etree.SubElement(p, f"{HP}linesegarray")
     # 둘째 줄부터는 모델로 이어서 나눈다 (모델과 일치하는 저장본)
     starts = [0, pos]
     rest = simulate_wrap(TEXT[pos:], width, width, "charAll", ws[pos:]).starts
     starts += [pos + s for s in rest[1:]]
-    for i, s in enumerate(starts):
-        etree.SubElement(lsa, f"{HP}lineseg", textpos=str(s), vertpos=str(i * 1600), vertsize="1000",
-                         textheight="1000", baseline="850", spacing="600", horzpos="0",
-                         horzsize=str(width), flags="393216")
+    if linesegs:
+        lsa = etree.SubElement(p, f"{HP}linesegarray")
+        for i, s in enumerate(starts):
+            # store_scale: 저장된 줄 폭이 조판 모델과 어긋난 문서(구판 저장본·대체 글꼴) 흉내
+            etree.SubElement(lsa, f"{HP}lineseg", textpos=str(s), vertpos=str(i * 1600), vertsize="1000",
+                             textheight="1000", baseline="850", spacing="600", horzpos="0",
+                             horzsize=str(int(width * store_scale)), flags="393216")
+    if mutate:
+        mutate(p)
     raw = files["Contents/section0.xml"]
     files["Contents/section0.xml"] = raw[: raw.index(b"?>") + 2] + etree.tostring(root, encoding="unicode").encode()
     with zipfile.ZipFile(path, "w") as z:
@@ -262,3 +268,105 @@ def test_cli_exit_codes(tmp_path):
     with pytest.raises(SystemExit) as e:
         main(["autofit-spacing", src, "--dry-run", "--max-percent", "1"])
     assert e.value.code == 1
+
+
+# ── 기준선 검증 · 글자 아닌 항목 · 줄 예측 (0.20.1) ─────────────────
+def test_anchor_verification_when_model_cannot_reproduce(tmp_path):
+    """저장된 줄 폭이 모델과 12% 어긋난 문서 — 모델은 원본을 재현 못 하지만 저장된 줄을
+    근거로(기준선 검증) 조정한다."""
+    # 줄이 충분히 길어야 한도(15%) 안에서 조정된다 — 38번째 글자("운영|하며")에서 잘린 두 줄 문단
+    src, starts = _make_doc(tmp_path, split_word="운영하며", cut=2, store_scale=0.88)
+    out = str(tmp_path / "out.hwpx")
+    rep = autofit_spacing(src, out)
+    pr = rep.paragraphs[0]
+    assert pr.status == "fixed" and pr.verified_by == "anchor" and pr.applied
+    assert not find_splits(TEXT, _line_starts(out)[0])
+    assert extract_text(src) == extract_text(out)
+
+
+def test_anchor_check_rejects_narrower_next_unit():
+    """다음에 올 덩어리가 원래 넘쳤던 덩어리보다 좁으면 줄 나눔 유지를 보장할 수 없다."""
+    from pyhwpxlib.autofit.engine import _Widths, _anchor_verified
+    from pyhwpxlib.autofit.para import Char, ParaModel
+    from pyhwpxlib.autofit.styles import ParaGeom, Styles
+
+    text = "가나다라마바 1사"
+    styles = Styles(char={"0": CharStyle(height=1000, face="없는글꼴")})
+    m = ParaModel(chars=[Char(c, "0", 0, i) for i, c in enumerate(text)], geom=ParaGeom(),
+                  line_pos=[0, 5], line_widths=[5200, 5200])
+    wd = _Widths(m, styles)
+    # 원래: "가나다라마" / "바 1사" — 넘친 덩어리 "바"(1em). 경계를 7("1" 앞)로 당기면
+    # 다음 덩어리는 "1"(0.55em)이라 더 좁다 → 보장 못 함
+    deltas = [0] * len(text)
+    assert not _anchor_verified(m, wd, [0, 5], [0, 7], deltas)
+    # 줄 내용이 그대로면 통과
+    assert _anchor_verified(m, wd, [0, 5], [0, 5], deltas)
+
+
+def test_non_text_items_are_preserved(tmp_path):
+    """책갈피(8단위 컨트롤)·강제 줄바꿈이 있는 문단도 조정하고, 요소는 그대로 남긴다."""
+    def mutate(p):
+        run = p.find(f"{HP}run")
+        t = run.find(f"{HP}t")
+        ctrl = etree.Element(f"{HP}ctrl")
+        etree.SubElement(ctrl, f"{HP}bookmark", name="bm")
+        run.insert(0, ctrl)
+        for seg in p.find(f"{HP}linesegarray")[1:]:       # 컨트롤 8단위만큼 뒤로
+            seg.set("textpos", str(int(seg.get("textpos")) + 8))
+
+    src, starts = _make_doc(tmp_path, mutate=mutate)
+    out = str(tmp_path / "out.hwpx")
+    rep = autofit_spacing(src, out)
+    assert rep.paragraphs[0].status == "fixed" and rep.paragraphs[0].applied
+    new_starts, para = _line_starts(out)
+    assert para.count("<hp:bookmark") == 1 and para.count("<hp:ctrl>") == 1
+    assert all(s == 0 or s >= 8 for s in new_starts)
+    assert not find_splits(TEXT, [0] + [s - 8 for s in new_starts[1:]])
+    assert extract_text(src) == extract_text(out)
+
+
+def test_tab_in_changed_line_is_not_touched(tmp_path):
+    """탭이 있는 줄은 폭을 알 수 없다 — 그 줄 내용이 바뀌는 조정은 하지 않는다."""
+    def mutate(p):
+        t = p.find(f"{HP}run").find(f"{HP}t")
+        t.text = TEXT[:4]
+        tab = etree.SubElement(t, f"{HP}tab", width="4000", leader="0", type="1")
+        tab.tail = TEXT[4:]
+        for seg in p.find(f"{HP}linesegarray")[1:]:
+            seg.set("textpos", str(int(seg.get("textpos")) + 8))
+
+    src, _ = _make_doc(tmp_path, mutate=mutate)
+    out = str(tmp_path / "out.hwpx")
+    rep = autofit_spacing(src, out)
+    pr = rep.paragraphs[0]
+    assert not pr.applied or "<hp:tab" in _line_starts(out)[1]
+    with zipfile.ZipFile(out) as z:
+        assert z.read("Contents/section0.xml").count(b"<hp:tab") == 1
+
+
+def test_predicts_lines_when_document_has_no_linesegs(tmp_path):
+    """줄 정보가 없는 문서(HwpxBuilder 출력)는 가용 폭을 계산해 조판 모델로 줄을 예측한다."""
+    long_text = " ".join([TEXT] * 3)
+    src, _ = _make_doc(tmp_path, linesegs=False, text=long_text)
+    rep = detect_word_splits(src)
+    assert rep.splits_found > 0 and rep.no_lineseg_paragraphs == 0
+    out = str(tmp_path / "out.hwpx")
+    rep = autofit_spacing(src, out)
+    assert rep.paragraphs and all(p.verified_by in ("predicted", "") for p in rep.paragraphs)
+    if rep.splits_fixed:
+        assert detect_word_splits(out).splits_found < rep.splits_found
+    assert "linesegarray" not in _line_starts(out)[1]         # 그 문단에 줄 정보를 지어내지 않는다
+    assert extract_text(src) == extract_text(out)
+    # 예측을 끄면 판단하지 못한 문단으로만 센다
+    off = autofit_spacing(src, None, predict_lines=False)
+    assert off.splits_found == 0 and off.no_lineseg_paragraphs >= 1
+
+
+def test_line_capacity_indent_and_hanging():
+    from pyhwpxlib.autofit.engine import line_capacity
+    from pyhwpxlib.autofit.para import ParaModel
+    from pyhwpxlib.autofit.styles import ParaGeom
+    m = ParaModel(geom=ParaGeom(intent=1000), line_widths=[10000, 10000])
+    assert (line_capacity(m, 0), line_capacity(m, 1)) == (9000, 10000)     # 들여쓰기: 첫 줄만 좁다
+    m = ParaModel(geom=ParaGeom(intent=-1000), line_widths=[10000, 10000])
+    assert (line_capacity(m, 0), line_capacity(m, 1)) == (10000, 9000)     # 내어쓰기: 둘째 줄부터 좁다

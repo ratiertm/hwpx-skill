@@ -27,7 +27,8 @@ except ImportError as e:  # pragma: no cover
     ) from e
 
 from .apply import CharPrPool, rewrite_paragraph
-from .engine import ParaPlan, find_splits, plan_paragraph
+from .engine import ParaPlan, find_splits, plan_paragraph, predict_lines
+from .geometry import SectionGeometry, area_width, line_avail
 from .para import HP, build_para_model
 from .styles import load_styles
 
@@ -45,6 +46,7 @@ class ParaResult:
     max_delta: int = 0          # 적용(또는 필요)한 최대 자간 증감(%)
     reason: str = ""
     applied: bool = False
+    verified_by: str = ""       # model = 조판 모델로 검증, anchor = 저장된 줄 기준 검증
 
 
 @dataclass
@@ -76,6 +78,9 @@ class AutofitReport:
             "splits_found": self.splits_found,
             "splits_fixed": self.splits_fixed,
             "fixed": self._count("fixed"),
+            "fixed_by_model": sum(1 for p in self.paragraphs if p.verified_by == "model"),
+            "fixed_by_anchor": sum(1 for p in self.paragraphs if p.verified_by == "anchor"),
+            "fixed_by_prediction": sum(1 for p in self.paragraphs if p.verified_by == "predicted"),
             "unverified": self._count("unverified"),
             "manual": self._count("manual"),
             "unsupported": self._count("unsupported"),
@@ -89,6 +94,11 @@ class AutofitReport:
             f" (문단: 조정 {sum(1 for p in self.paragraphs if p.applied)}"
             f" / 미조정 {len(self.manual_fix_needed)})",
         ]
+        kinds = [(k, sum(1 for p in self.paragraphs if p.applied and p.verified_by == v))
+                 for k, v in (("모델 검증", "model"), ("기준선 검증", "anchor"), ("줄 예측", "predicted"))]
+        kinds = [f"{k} {n}" for k, n in kinds if n]
+        if kinds:
+            lines.append("  조정 근거 — " + ", ".join(kinds) + " (문단)")
         for label, status in (("검증 불가", "unverified"), ("자간 한도 초과", "manual"),
                               ("미지원 문단", "unsupported")):
             n = sum(1 for p in self.paragraphs if p.status == status and not p.applied)
@@ -99,22 +109,35 @@ class AutofitReport:
         return "\n".join(lines)
 
 
-def _iter_plans(root, styles, max_percent, report: AutofitReport, section: str):
+def _iter_plans(root, styles, max_percent, report: AutofitReport, section: str, predict: bool):
+    sec = None
     for p in root.iter(f"{HP}p"):
         model = build_para_model(p, styles)
-        if not model.line_pos:
-            if len(model.chars) > 40:
-                report.no_lineseg_paragraphs += 1
-            continue
+        predicted = False
+        if not model.line_pos or (model.line_widths and model.line_widths[0] == 0):
+            # 줄 정보가 없다 — 가용 폭을 계산해 조판 모델로 줄 나눔을 예측한다
+            if predict:
+                if sec is None:
+                    sec = SectionGeometry(root)
+                area = area_width(p, sec)
+                if area is not None:
+                    model.line_pos, model.line_widths = [], []
+                    predicted = predict_lines(model, styles, line_avail(area, model.geom))
+            if not predicted:
+                if len(model.chars) > 40:
+                    report.no_lineseg_paragraphs += 1
+                continue
         plan = plan_paragraph(model, styles, max_percent)
         if plan is None:
             continue
+        if predicted and plan.verified_by:
+            plan.verified_by = "predicted"
         yield p, model, plan
 
 
 def detect_word_splits(path: str) -> AutofitReport:
     """줄 끝 단어 분할만 찾아 보고한다 (파일을 바꾸지 않는다)."""
-    return autofit_spacing(path, None, dry_run=True)
+    return autofit_spacing(path, None, dry_run=True)   # 줄 정보가 없으면 예측한 줄 기준
 
 
 def autofit_spacing(
@@ -124,6 +147,7 @@ def autofit_spacing(
     max_percent: int = 15,
     allow_unverified: bool = False,
     dry_run: bool = False,
+    predict_lines: bool = True,
 ) -> AutofitReport:
     """줄 끝에서 단어가 잘린 문단의 자간을 조정해 단어 분할을 없앤다.
 
@@ -134,6 +158,9 @@ def autofit_spacing(
     max_percent : 글자당 자간 증감 한도(%). 넘어야 하는 문단은 건드리지 않고 보고.
     allow_unverified : 조판 모델이 원본 줄 나눔을 재현하지 못한 문단(검증 불가)도 적용.
     dry_run : 계획만 세우고 저장하지 않는다.
+    predict_lines : 줄 정보(lineseg)가 없는 문단은 쪽·문단·표 칸 폭에서 가용 폭을 계산해
+        조판 모델로 줄 나눔을 예측한 뒤 조정한다(한 단 본문과 표 칸의 글자만 있는 문단).
+        결과의 ``verified_by`` 가 "predicted" — 한컴이 저장한 줄이 없어 모델 예측에만 기댄다.
     """
     from pyhwpxlib.package_ops import ZipArchive, read_zip_archive, write_zip_archive
 
@@ -160,12 +187,13 @@ def autofit_spacing(
         raw = files[name]
         root = etree.fromstring(raw)
         changed = False
-        for p, model, plan in _iter_plans(root, styles, max_percent, report, name):
+        for p, model, plan in _iter_plans(root, styles, max_percent, report, name, predict_lines):
             apply = plan.status == "fixed" or (plan.status == "unverified" and allow_unverified)
             report.paragraphs.append(ParaResult(
                 section=name, status=plan.status, splits=plan.splits,
                 text=model.text[:40].replace("\n", " "), max_delta=plan.max_delta,
                 reason=plan.reason, applied=apply and not dry_run,
+                verified_by=plan.verified_by,
             ))
             if apply and not dry_run:
                 rewrite_paragraph(p, model, plan.new_starts, plan.deltas, pool)

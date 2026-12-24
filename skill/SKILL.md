@@ -484,6 +484,7 @@ pyhwpxlib reflow-linesegs <file>              # default --mode precise (legacy)
 
 | Version | Highlights |
 |---------|------------|
+| **0.20.1** | 자간 자동조정 정확도·범위 보강 — 조판 모델 수정(저장된 줄 폭에는 첫 줄 들여쓰기·내어쓰기가 빠져 있지 않음)으로 한컴 줄 나눔 재현율 글자 단위 98.7%·어절 단위 99.7%(기존 77%·95%). 저장된 줄을 근거로 한 기준선 검증, 탭·개체·필드·각주·번호 문단, 줄 정보 없는 문서의 줄 예측 추가(`verified_by`: model/anchor/predicted, CLI `--no-predict`). 공공 HWPX 101개 기본 모드 조정 611 → 933건(1,138건 중). 한컴 실물 검증 전 |
 | **0.20.0** | 자간 자동조정 — `autofit_spacing()` / CLI `autofit-spacing` / MCP `hwpx_autofit_spacing`. 한컴이 저장한 줄 경계를 단어 경계로 옮기고 그 줄의 자간을 조정(폭 보존 재분할), kordoc(MIT)에서 이식한 한컴 조판 모델로 검증된 문단만 기본 적용. `pyhwpxlib[lxml]` 필요. 공공 HWPX 101개: 분할 1,110건 중 기본 611건·`--allow-unverified` 994건 조정. 한컴 실물 검증 전 |
 | **0.19.4** | HWP 표 배치 속성 — hwp2hwpx가 표의 번호 종류/배치 방식/크기·위치 기준/정렬/본문과 함께 이동/겹침을 CTRL_HEADER 속성 비트에서 읽음(기존 TOP_AND_BOTTOM/PARA/LEFT 고정). synthetic 표 32개 원본 HWPX와 전 속성 일치 |
 | **0.19.3** | HWP 개체 배치 속성 + 구조 유지 Markdown — hwp2hwpx가 GSO 속성 비트에서 배치 방식/정렬/기준/겹침/번호 종류를 읽음(기존 TOP_AND_BOTTOM/LEFT/COLUMN 고정), `affectLSpacing` 출력. `extract_markdown`에 개요 제목 `#`·각주 `[^N]`·캡션·표 읽기 순서 반영 |

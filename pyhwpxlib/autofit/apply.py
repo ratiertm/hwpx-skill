@@ -56,57 +56,69 @@ class CharPrPool:
 
 def rewrite_paragraph(p, model: ParaModel, new_starts: Sequence[int], deltas: Sequence[int],
                       pool: CharPrPool) -> None:
-    """<hp:p> 의 run 들을 (원래 run, 자간 증감) 단위로 다시 만들고 lineseg textpos 를 갱신."""
+    """자간이 바뀌는 run 만 (자간 증감) 단위로 다시 만들고 lineseg textpos 를 갱신한다.
+
+    자간이 그대로인 run 은 요소를 건드리지 않는다. 다시 만드는 run 안의 글자 아닌 요소
+    (컨트롤·개체·탭·줄바꿈 등)는 원래 요소를 그대로 옮긴다.
+    """
     runs = p.findall(f"{HP}run")
-    if not runs:
-        return
-    insert_at = list(p).index(runs[0])
-    tail = runs[-1].tail
-    for r in runs:
-        p.remove(r)
-
-    groups: List[Tuple[str, List[int]]] = []       # (charPr id, chars 인덱스들)
-    prev_key = None
+    by_run: Dict[int, List[int]] = {}
     for i, c in enumerate(model.chars):
-        key = (c.run, deltas[i])
-        if key != prev_key:
-            groups.append((pool.with_delta(c.cp_id, deltas[i]), []))
-            prev_key = key
-        groups[-1][1].append(i)
+        by_run.setdefault(c.run, []).append(i)
 
-    for off, (cp_id, idxs) in enumerate(groups):
-        run = etree.Element(f"{HP}run")
-        run.set("charPrIDRef", cp_id)
-        t = etree.SubElement(run, f"{HP}t")
-        last = None
-        buf: List[str] = []
-
-        def flush() -> None:
-            nonlocal buf
-            if not buf:
-                return
-            s = "".join(buf)
-            if last is None:
-                t.text = (t.text or "") + s
-            else:
-                last.tail = (last.tail or "") + s
-            buf = []
-
+    for ri, run in enumerate(runs):
+        idxs = by_run.get(ri, [])
+        if not any(deltas[i] for i in idxs):
+            continue
+        groups: List[Tuple[int, List[int]]] = []
         for i in idxs:
-            c = model.chars[i]
-            if c.elem is None:
-                buf.append(c.ch)
+            if groups and groups[-1][0] == deltas[i]:
+                groups[-1][1].append(i)
             else:
-                flush()
-                last = etree.SubElement(t, f"{HP}{c.elem}")
-        flush()
-        p.insert(insert_at + off, run)
-    list(p)[insert_at + len(groups) - 1].tail = tail
+                groups.append((deltas[i], [i]))
+        cp_id = run.get("charPrIDRef", "0")
+        parent = run.getparent()
+        at = list(parent).index(run)
+        tail = run.tail
+        new_runs = []
+        for delta, items in groups:
+            nr = etree.Element(f"{HP}run")
+            nr.set("charPrIDRef", pool.with_delta(cp_id, delta))
+            t = None            # 열려 있는 <hp:t>
+            last = None         # t 안의 마지막 자식 요소
+            for i in items:
+                c = model.chars[i]
+                if c.level == "run":
+                    t = last = None
+                    if c.node is not None:
+                        c.node.tail = None
+                        nr.append(c.node)       # 원래 요소를 옮긴다
+                    continue
+                if t is None:
+                    t = etree.SubElement(nr, f"{HP}t")
+                    last = None
+                if c.elem is None:
+                    if last is None:
+                        t.text = (t.text or "") + c.ch
+                    else:
+                        last.tail = (last.tail or "") + c.ch
+                else:
+                    c.node.tail = None
+                    t.append(c.node)
+                    last = c.node
+            new_runs.append(nr)
+        parent.remove(run)
+        for off, nr in enumerate(new_runs):
+            parent.insert(at + off, nr)
+        new_runs[-1].tail = tail
 
     lsa = p.find(f"{HP}linesegarray")
+    if lsa is None:
+        return                                  # 줄 정보가 없던 문단(예측 경로) — 만들지 않는다
     segs = lsa.findall(f"{HP}lineseg")
     u16 = [model.chars[i].u16 for i in new_starts]
+    mapped = len(model.line_starts() or [])     # 내용이 있는 줄 수 (빈 꼬리 줄 제외)
     for seg, pos in zip(segs, u16):
         seg.set("textpos", str(pos))
-    for seg in segs[len(u16):]:
+    for seg in segs[len(u16):mapped]:           # 줄 수가 줄었으면 남는 줄만 지운다
         lsa.remove(seg)

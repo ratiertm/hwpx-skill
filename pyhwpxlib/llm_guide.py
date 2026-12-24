@@ -4,7 +4,7 @@ Usage: python -m pyhwpxlib guide
 """
 
 GUIDE = r"""
-# pyhwpxlib v0.20.0 — LLM Quick Reference Guide
+# pyhwpxlib v0.20.1 — LLM Quick Reference Guide
 
 ## Installation
 ```
@@ -456,27 +456,46 @@ r.splits_found, r.splits_fixed, r.manual_fix_needed    # report
 ```
 ```bash
 pyhwpxlib autofit-spacing doc.hwpx -o out.hwpx [--report] [--dry-run]
-                          [--max-percent N] [--allow-unverified] [--inplace] [--json]
+                          [--max-percent N] [--allow-unverified] [--no-predict]
+                          [--inplace] [--json]
 # exit 0 = no paragraph left unadjusted, 1 = some left (see report)
 ```
 
-How it decides, per paragraph that has a split in its stored `<hp:lineseg>`:
-- `fixed` — the layout model reproduces the stored line breaks AND the
-  adjusted paragraph re-wraps to the planned breaks → applied.
-- `unverified` — the model cannot reproduce the stored breaks (old Hancom
-  versions, substituted fonts) → NOT applied unless `allow_unverified=True`.
+How it decides, per paragraph that has a split in its line breaks:
+- `fixed` → applied. `verified_by` says how it was verified (v0.20.1+):
+  - `model` — the layout model reproduces the stored line breaks AND the
+    adjusted paragraph re-wraps to the planned breaks.
+  - `anchor` — the model cannot reproduce the stored breaks (old Hancom
+    versions, substituted fonts) or the paragraph has items of unknown width,
+    but the stored lines themselves prove the plan: the new line content is
+    no wider than what Hancom fitted there, and the next chunk is no narrower
+    than the chunk that overflowed.
+  - `predicted` — the document has no stored linesegs (fresh `HwpxBuilder`
+    output); line breaks are predicted from page / paragraph / table-cell
+    widths. Single-column body and table cells only. No lineseg is written.
+- `unverified` — neither check passes → NOT applied unless
+  `allow_unverified=True`.
 - `manual` — would need more than `max_percent` → not applied, reported.
-- `unsupported` — paragraph has tabs / objects / fields / footnotes /
-  numbering → not applied, reported.
+- `unsupported` — an item of unknown width (tab, object, footnote number)
+  would have to change lines, or the paragraph has an unknown element.
+
+Paragraphs with tabs, objects, fields, footnotes or numbering are handled as
+long as those items stay on their line (v0.20.1+); their elements are moved
+untouched.
 
 Rules for the LLM:
-- The layout model approximates Hancom (reproduces ~77% of per-character
-  paragraphs, ~95% of per-word ones). Always tell the user to check the result
-  in Hancom Office; never claim the splits are gone in Hancom.
+- The layout model approximates Hancom (v0.20.1: reproduces 98.7% of
+  per-character paragraphs and 99.7% of per-word ones on 101 public HWPX).
+  That is agreement with lines Hancom stored, not a check of the adjusted
+  file in Hancom — always tell the user to check the result in Hancom Office;
+  never claim the splits are gone in Hancom.
 - Run it as the LAST step, after text edits / form fill — it relies on the
   line breaks Hancom stored, and any later text change invalidates them.
-- Documents without stored linesegs (fresh `HwpxBuilder` output) cannot be
-  processed: `no_lineseg_paragraphs` in the report. `.hwp` → convert first.
+- Documents without stored linesegs are handled by prediction (see above);
+  paragraphs it cannot predict (multi-column body, text boxes, headers,
+  footnotes) are counted in `no_lineseg_paragraphs`. `.hwp` → convert first.
+- Stored lineseg `horzsize` is the same on every line: it does NOT subtract
+  the first-line indent nor the hanging indent of later lines.
 - Typical adjustments are 3–15% on the affected line; mention it if the user
   cares about typographic evenness.
 - `breakNonLatinWord="KEEP_WORD"` means per-CHARACTER breaking (names are
@@ -501,6 +520,7 @@ Rules for the LLM:
 
 | Version | Highlights |
 |---------|-----------|
+| **0.20.1** | Autofit accuracy + coverage — layout model fixed (stored lineseg widths do not include first-line / hanging indent): reproduces 98.7% of per-character and 99.7% of per-word paragraphs (was 77% / 95%). New anchor verification from the stored lines, paragraphs with tabs / objects / fields / footnotes / numbering, and line prediction for documents without linesegs (`verified_by` = model / anchor / predicted, CLI `--no-predict`). Default mode now fixes 933 of 1,138 splits on 101 public HWPX (was 611). Still not checked in Hancom Office. |
 | **0.20.0** | Letter-spacing autofit — `pyhwpxlib.autofit.autofit_spacing` / CLI `autofit-spacing` / MCP `hwpx_autofit_spacing` remove line-end word splits by adjusting letter spacing on the affected lines (width-preserving re-partition of the stored linesegs, verified by a Hancom layout model ported from kordoc, MIT). Needs `pyhwpxlib[lxml]`. On 101 public HWPX: 611 of 1,110 splits fixed by default, 994 with `--allow-unverified`. Not yet checked in Hancom Office. |
 | **0.19.4** | HWP table placement — hwp2hwpx reads table numberingType/textWrap/textFlow/sz relTo/pos (treatAsChar, affectLSpacing, flowWithText, allowOverlap, vert·horz relTo & align) from the CTRL_HEADER property bits via the same `_apply_gso_layout` (was fixed TOP_AND_BOTTOM/PARA/LEFT). Synthetic corpus: 32 tables match the original HWPX on every placement attribute. |
 | **0.19.3** | HWP object placement + structure-aware Markdown — hwp2hwpx reads textWrap/textFlow/horz·vert align & relTo/flowWithText/allowOverlap/sz relTo/numberingType from the GSO property bits (was hardcoded TOP_AND_BOTTOM/LEFT/COLUMN) for pictures, shapes, OLE, containers, textart, forms; `affectLSpacing` now written. `extract_markdown` (reader path) emits outline headings `#`, footnotes `[^N]`, captions, and tables in reading order. Synthetic markdown: all 26 cases 1.000. |

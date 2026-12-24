@@ -6,6 +6,63 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## 0.20.1 — 2026-12-24
+
+> **Letter-spacing autofit: accuracy and coverage.**
+
+### Fixed
+
+- Layout model: the line width Hancom stores (`lineseg horzsize`) is the
+  same on every line — it subtracts neither the first-line indent nor the
+  hanging indent of later lines. 0.20.0 used it as-is, so paragraphs with a
+  hanging indent wrapped too wide. Lines now get `engine.line_capacity`
+  (first line minus indent, later lines minus hanging indent), read from the
+  new `ParaGeom.margin_left / margin_right / intent`.
+  Agreement with Hancom's stored line starts on 101 public HWPX: per-character
+  paragraphs 77.3% → 98.7%, per-word paragraphs 95.5% → 99.7%
+  (휴먼명조 59% → 96%, 한양신명조 49% → 100%).
+- A trailing lineseg pointing at the paragraph end is ignored and kept.
+
+### Added
+
+- **Anchor verification.** When the model cannot reproduce the stored lines
+  (old Hancom versions, substituted fonts) or the paragraph has items of
+  unknown width, the stored lines themselves are the evidence: the plan is
+  accepted when each new line is no wider than the content Hancom fitted on
+  that line and the next chunk is no narrower than the chunk that overflowed
+  (effective widths, incl. `condense`). On paragraphs where both checks
+  apply, 438 of 441 anchor passes are also model passes (99.3%).
+- **Paragraphs with tabs, objects, fields, footnotes, numbering.** The
+  paragraph model is now a list of items (extended controls, objects and tabs
+  count 8 UTF-16 units). Items of unknown width are fine as long as they stay
+  on their line; a plan that would move one, or change a line containing a
+  tab, is dropped. Only runs whose spacing changes are rebuilt, and their
+  non-text elements are moved untouched.
+- **Documents without stored linesegs** (fresh `HwpxBuilder` output): line
+  widths are computed from page / paragraph / table-cell geometry
+  (`autofit/geometry.py`; matches stored widths for 98.7% of body and 97.5%
+  of cell paragraphs) and line breaks are predicted (98.9% of multi-line
+  paragraphs match Hancom). Single-column body and table cells only; no
+  lineseg is written. `autofit_spacing(..., predict_lines=True)`, CLI
+  `--no-predict`.
+- `ParaResult.verified_by` (`model` / `anchor` / `predicted`) and
+  `fixed_by_*` counts in the report; shown by `--report`.
+
+### Measured (101 public HWPX, 1,138 line-end word splits)
+
+- Default mode: 611 → 933 fixed (82%); with `--allow-unverified` 1,019;
+  119 over the 15% limit. No errors; document text, element counts and
+  validation results unchanged.
+
+### Known limits
+
+- Still not checked in Hancom Office: the percentages are agreement with
+  lines Hancom stored, not a check of the adjusted files.
+- Without stored linesegs, paragraphs in multi-column bodies, text boxes,
+  headers/footers and footnotes are not predicted.
+- Few corpus paragraphs with splits contain tabs or objects (36), so that
+  path is lightly exercised.
+
 ## 0.20.0 — 2026-12-24
 
 > **Letter-spacing autofit.** Remove words cut at line ends ("정산" / "기") by

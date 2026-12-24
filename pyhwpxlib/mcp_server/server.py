@@ -431,9 +431,10 @@ def hwpx_autofit_spacing(file: str, output: str = "", max_percent: int = 15,
                          allow_unverified: bool = False) -> str:
     """Remove line-end word splits ("정산|기") by adjusting letter spacing. No Hancom needed.
 
-    output="" → dry run (detect + plan only). Paragraphs are changed only when the
-    layout model reproduces the stored line breaks ("fixed"); "unverified" ones need
-    allow_unverified=true. Returns counts + manual_fix_needed[] (+ PNG preview when saved).
+    output="" → dry run (detect + plan only). A paragraph is changed only when verified:
+    by the layout model, by the stored line breaks (anchor), or — for documents without
+    stored lines — by predicted lines. "unverified" ones need allow_unverified=true.
+    Returns counts + manual_fix_needed[] (+ PNG preview when saved).
     The layout model approximates Hancom — tell the user to check the result in Hancom.
     """
     from pyhwpxlib.autofit import autofit_spacing
@@ -441,7 +442,8 @@ def hwpx_autofit_spacing(file: str, output: str = "", max_percent: int = 15,
     report = autofit_spacing(_abs(file), out, max_percent=max_percent,
                              allow_unverified=allow_unverified)
     d = report.to_dict()
-    result = {k: d[k] for k in ("splits_found", "splits_fixed", "fixed", "unverified",
+    result = {k: d[k] for k in ("splits_found", "splits_fixed", "fixed", "fixed_by_model",
+                                "fixed_by_anchor", "fixed_by_prediction", "unverified",
                                 "manual", "unsupported", "no_lineseg_paragraphs")}
     result["manual_fix_needed"] = [
         {"splits": p.splits, "status": p.status, "reason": p.reason, "text": p.text}

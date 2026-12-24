@@ -29,6 +29,9 @@ class ParaGeom:
     condense: int = 0
     heading: bool = False        # 번호·글머리표 문단 (머리 폭이 첫 줄을 차지)
     squeeze: bool = False
+    margin_left: int = 0         # HWPUNIT
+    margin_right: int = 0
+    intent: int = 0              # 첫 줄 들여쓰기(+) / 내어쓰기(−)
 
 
 @dataclass
@@ -171,6 +174,24 @@ def load_styles(header_xml: bytes, version_xml: Optional[str] = None) -> Styles:
             g.squeeze = bs.get("lineWrap") == "SQUEEZE"
             if bs.get("breakNonLatinWord") == "BREAK_WORD":
                 g.mode = "keep"
+        margin = next((c for c in el.iter() if _local(c) == "margin"), None)
+        if margin is not None:
+            # hp:switch 없이 paraPr 바로 아래에 있는 margin 은 값이 두 배 단위다 (kordoc 실측 규칙)
+            plain = _local(margin.getparent()) == "paraPr"
+
+            def mv(name: str) -> int:
+                c = next((x for x in margin.iter() if _local(x) == name), None)
+                if c is None:
+                    return 0
+                try:
+                    x = int(float(c.get("value") or 0))
+                except ValueError:
+                    return 0
+                if c.get("unit") == "CHAR":
+                    x *= 5
+                return int(x / 2) if plain else x
+
+            g.margin_left, g.margin_right, g.intent = mv("left"), mv("right"), mv("intent")
         if g.heading and not before2024 and not early2024:
             g.condense = 0          # 2024: 번호·글머리표 문단은 공백 압축 없이 채운다
         styles.para[pid] = g

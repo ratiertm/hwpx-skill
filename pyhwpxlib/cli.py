@@ -1183,6 +1183,7 @@ def _cmd_autofit_spacing(args: argparse.Namespace) -> None:
         max_percent=args.max_percent,
         allow_unverified=args.allow_unverified,
         dry_run=args.dry_run,
+        predict_lines=not args.no_predict,
     )
     if args.json:
         print(_json.dumps(report.to_dict(), ensure_ascii=False, indent=2))
@@ -1191,7 +1192,8 @@ def _cmd_autofit_spacing(args: argparse.Namespace) -> None:
         if args.report:
             for pr in report.paragraphs:
                 mark = "조정" if pr.applied else "미조정"
-                extra = f" — {pr.reason}" if pr.reason else ""
+                how = {"model": "모델 검증", "anchor": "기준선 검증", "predicted": "줄 예측"}.get(pr.verified_by, "")
+                extra = f" — {pr.reason or how}" if (pr.reason or how) else ""
                 print(f"  [{mark}] {', '.join(pr.splits)} (자간 최대 {pr.max_delta}%){extra}: {pr.text}")
         if report.output:
             print(f"저장: {report.output}")
@@ -1546,6 +1548,8 @@ def main(argv: list[str] | None = None) -> None:
     p_af.add_argument("--max-percent", type=int, default=15, help="글자당 자간 증감 한도 %% (기본 15)")
     p_af.add_argument("--allow-unverified", action="store_true",
                       help="조판 모델이 원본 줄 나눔을 재현하지 못한 문단도 조정한다")
+    p_af.add_argument("--no-predict", action="store_true",
+                      help="줄 정보(lineseg)가 없는 문단의 줄 나눔을 예측하지 않는다")
     p_af.add_argument("--dry-run", action="store_true", help="탐지·계획만 하고 저장하지 않는다")
     p_af.add_argument("--report", action="store_true", help="문단별 결과 출력")
     p_af.add_argument("--json", action="store_true", help="JSON 출력")
