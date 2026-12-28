@@ -6,7 +6,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## Unreleased
+## 0.20.2 — 2026-12-28
+
+> **PNG preview uses the document's own fonts.**
 
 ### Changed
 
@@ -22,6 +24,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   behaviour for output that must not depend on the host's fonts.
 - Bold text in a family without a bold face is thickened with a thin stroke
   (Cairo does not synthesize bold).
+- `pyhwpxlib font-check` reports what the PNG preview draws each declared
+  font with, using the same resolver. `status` is `ok` (the font is
+  installed, or is NanumGothic), `alias` (not installed — drawn with bundled
+  NanumGothic) or `missing`; `source` is `system`, `bundled` or `override`
+  (was `map` / `override` / `fallback`); each entry gains `family`. The
+  `fallback` status is no longer reported. `--font-map` is unchanged.
 
 ### Fixed
 

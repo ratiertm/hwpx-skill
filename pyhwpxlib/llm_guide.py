@@ -4,7 +4,7 @@ Usage: python -m pyhwpxlib guide
 """
 
 GUIDE = r"""
-# pyhwpxlib v0.20.1 — LLM Quick Reference Guide
+# pyhwpxlib v0.20.2 — LLM Quick Reference Guide
 
 ## Installation
 ```
@@ -277,10 +277,14 @@ pyhwpxlib page-guard --reference REF --output OUT [--threshold N]
 # Structural blueprint for understanding (v0.16.0+)
 pyhwpxlib analyze <file> --blueprint --depth 1|2|3 [--json]
 
-# Font resolution check (v0.17.1+ refined)
+# Font resolution check — what the PNG preview draws each font with (v0.20.2+)
 pyhwpxlib font-check <file> --json
 pyhwpxlib font-check <file> --font-map fonts.json  # user override map
-# status ∈ {ok, alias, fallback, missing}; source ∈ {map, override, fallback}
+# status: ok (declared font installed, or NanumGothic) | alias (not installed →
+#   drawn with bundled NanumGothic) | missing (resolved file absent)
+# source: system | bundled | override.  Each entry also has `family`
+#   (name Cairo draws with); a Latin-only font adds korean=false.
+# All `alias` = preview line breaks / page count may differ from Hancom's.
 
 # Theme management
 pyhwpxlib themes list
@@ -523,6 +527,7 @@ Rules for the LLM:
 
 | Version | Highlights |
 |---------|-----------|
+| **0.20.2** | PNG preview draws and measures each run with the document's own font when it is installed (was: everything in NanumGothic); NanumGothic only when it is not. `force_font=True` / `--force-font` = old behaviour. New `pyhwpxlib.font_resolver`. `font-check` now reports what the preview actually draws (status ok/alias/missing, source system/bundled/override, `family`). Faux bold for families without a bold face. |
 | **0.20.1** | Autofit accuracy + coverage — layout model fixed (stored lineseg widths do not include first-line / hanging indent): reproduces 98.7% of per-character and 99.7% of per-word paragraphs (was 77% / 95%). New anchor verification from the stored lines, paragraphs with tabs / objects / fields / footnotes / numbering, and line prediction for documents without linesegs (`verified_by` = model / anchor / predicted, CLI `--no-predict`). Default mode now fixes 933 of 1,138 splits on 101 public HWPX (was 611). Still not checked in Hancom Office. |
 | **0.20.0** | Letter-spacing autofit — `pyhwpxlib.autofit.autofit_spacing` / CLI `autofit-spacing` / MCP `hwpx_autofit_spacing` remove line-end word splits by adjusting letter spacing on the affected lines (width-preserving re-partition of the stored linesegs, verified by a Hancom layout model ported from kordoc, MIT). Needs `pyhwpxlib[lxml]`. On 101 public HWPX: 611 of 1,110 splits fixed by default, 994 with `--allow-unverified`. Not yet checked in Hancom Office. |
 | **0.19.4** | HWP table placement — hwp2hwpx reads table numberingType/textWrap/textFlow/sz relTo/pos (treatAsChar, affectLSpacing, flowWithText, allowOverlap, vert·horz relTo & align) from the CTRL_HEADER property bits via the same `_apply_gso_layout` (was fixed TOP_AND_BOTTOM/PARA/LEFT). Synthetic corpus: 32 tables match the original HWPX on every placement attribute. |

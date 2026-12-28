@@ -991,17 +991,77 @@ def _cmd_lint(args: argparse.Namespace) -> None:
     sys.exit(0 if ok else 1)
 
 
+def _classify_fonts(doc_fonts, user_overrides=None, resolver=None) -> list:
+    """Report, per declared font, what the PNG preview draws it with.
+
+    Follows :class:`pyhwpxlib.font_resolver.FontResolver` — the resolver
+    ``render_to_png`` uses — so the answer matches the preview. A font named
+    in ``user_overrides`` (``--font-map``) is reported against that file
+    instead.
+    """
+    from .font_resolver import FontResolver
+
+    user_overrides = user_overrides or {}
+    if resolver is None:
+        resolver = FontResolver()
+
+    def _is_nanum_family(name_lower: str) -> bool:
+        return any(token in name_lower for token in ('nanum', '나눔'))
+
+    out = []
+    for font in sorted(doc_fonts):
+        lower = font.lower()
+        if lower in user_overrides:
+            resolved = user_overrides[lower]
+            if not resolved or not os.path.exists(resolved):
+                status = 'missing'
+            elif 'nanumgothic' in os.path.basename(resolved).lower() \
+                    and not _is_nanum_family(lower):
+                status = 'alias'
+            else:
+                status = 'ok'
+            out.append({'declared': font, 'resolved': resolved, 'family': None,
+                        'status': status, 'source': 'override'})
+            continue
+
+        entry = resolver.resolve([font], need_korean=False)
+        installed = entry.source == 'system'
+        if not os.path.exists(entry.path):
+            status = 'missing'
+        elif installed or _is_nanum_family(lower):
+            status = 'ok'
+        else:
+            status = 'alias'
+        item = {
+            'declared': font,
+            'resolved': entry.path,
+            'family': entry.family,
+            'status': status,
+            'source': 'system' if installed else 'bundled',
+        }
+        if installed and not entry.korean:
+            # Latin-only face: Korean text in it is drawn with the fallback.
+            item['korean'] = False
+            item['korean_fallback'] = resolver.fallback.family
+        out.append(item)
+    return out
+
+
 def _cmd_font_check(args: argparse.Namespace) -> None:
-    """Check font availability and resolution for an HWPX file.
+    """Check what the PNG preview draws each declared font with.
 
     Status values:
-      ok       — declared font resolves to its own family file (direct hit).
-      alias    — declared font resolves, but to a different family
-                 (e.g. 함초롬돋움 → bundled NanumGothic).
-      fallback — declared font is not in any map; rhwp will pick the
-                 platform Korean/Latin fallback at render time.
-      missing  — declared font is mapped, but the target file is absent
-                 from disk (broken install / removed bundle).
+      ok       — drawn with the declared font: it is installed (fontconfig
+                 finds it), or it is NanumGothic, which is bundled.
+      alias    — not installed; drawn with bundled NanumGothic instead
+                 (e.g. 함초롬돋움 on a host without Hancom fonts).
+      missing  — the font file it resolves to is absent from disk
+                 (bad --font-map path / removed bundle).
+
+    Source values: system (installed font), bundled (NanumGothic stand-in),
+    override (--font-map entry). Up to 0.20.1 this command reported against
+    a fixed name→file table and also had a ``fallback`` status; that table
+    no longer decides what the preview draws.
     """
     import zipfile
     import xml.etree.ElementTree as ET
@@ -1043,65 +1103,7 @@ def _cmd_font_check(args: argparse.Namespace) -> None:
         print(f"Error reading {path}: {e}")
         sys.exit(1)
 
-    # Build effective map = bundled defaults + user overrides
-    try:
-        from .rhwp_bridge import (
-            _DEFAULT_FONT_MAP,
-            _BUNDLED_REGULAR,
-            _BUNDLED_BOLD,
-            _KOREAN_FALLBACK,
-            _LATIN_FALLBACK,
-            _TextMeasurer,
-        )
-    except ImportError:
-        _DEFAULT_FONT_MAP, _BUNDLED_REGULAR, _BUNDLED_BOLD = {}, '', ''
-        _KOREAN_FALLBACK = _LATIN_FALLBACK = ''
-        _TextMeasurer = None  # type: ignore[assignment]
-
-    font_map = dict(_DEFAULT_FONT_MAP)
-    font_map.update(user_overrides)
-
-    bundled_paths = {_BUNDLED_REGULAR, _BUNDLED_BOLD}
-    fallback_paths = {_KOREAN_FALLBACK, _LATIN_FALLBACK}
-
-    def _is_nanum_family(name_lower: str) -> bool:
-        return any(token in name_lower for token in ('nanum', '나눔'))
-
-    fonts_result = []
-    for font in sorted(doc_fonts):
-        lower = font.lower()
-        direct_hit = lower in font_map
-        in_overrides = lower in user_overrides
-
-        # Prefer rhwp-aligned resolver if available — same logic rhwp uses
-        # at render time, so the reported path is what actually resolves.
-        if _TextMeasurer is not None:
-            measurer = _TextMeasurer(font_map=user_overrides if user_overrides else None)
-            resolved = measurer._resolve_path([lower])
-        else:
-            resolved = font_map.get(lower, '')
-
-        # Mapped path that doesn't exist on disk
-        if direct_hit and font_map[lower] and not os.path.exists(font_map[lower]):
-            status = 'missing'
-            resolved = font_map[lower]
-        elif not resolved or not os.path.exists(resolved):
-            status = 'missing'
-        elif not direct_hit and resolved in fallback_paths:
-            # No mapping — rhwp would pick a platform fallback
-            status = 'fallback'
-        elif resolved in bundled_paths and not _is_nanum_family(lower):
-            # Mapped to bundled NanumGothic but declared is a different family
-            status = 'alias'
-        else:
-            status = 'ok'
-
-        fonts_result.append({
-            'declared': font,
-            'resolved': resolved,
-            'status': status,
-            'source': 'override' if in_overrides else ('map' if direct_hit else 'fallback'),
-        })
+    fonts_result = _classify_fonts(doc_fonts, user_overrides)
 
     ok = not any(f['status'] == 'missing' for f in fonts_result)
     result = {

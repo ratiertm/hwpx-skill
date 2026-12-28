@@ -69,21 +69,64 @@ def test_fc_01_nanum_gothic_is_ok(tmp_path: Path):
     result = _run_font_check(doc)
     nanum = next(f for f in result["fonts"] if f["declared"] == "나눔고딕")
     assert nanum["status"] == "ok"
-    assert nanum["source"] == "map"
-    assert "NanumGothic" in nanum["resolved"]
+    assert nanum["source"] in ("system", "bundled")
+    assert "nanum" in nanum["resolved"].lower()
 
 
-# ── T-FC-02: declared 함초롬 → status alias (mapped to bundled, different family) ──
+# ── T-FC-02: 함초롬 follows the PNG resolver — own font if installed, else alias ──
 
 
-def test_fc_02_hamchorom_is_alias(tmp_path: Path):
-    doc = _make_doc_with_fonts(tmp_path / "ham.hwpx", ["함초롬돋움", "함초롬바탕"])
-    result = _run_font_check(doc)
-    for declared in ("함초롬돋움", "함초롬바탕"):
-        f = next(x for x in result["fonts"] if x["declared"] == declared)
-        assert f["status"] == "alias", f"{declared}: expected alias, got {f}"
-        assert f["source"] == "map"
+def _entry(family, path, korean=True):
+    from pyhwpxlib.font_resolver import FontEntry
+    return FontEntry(family=family, path=str(path), korean=korean)
+
+
+def _classify(faces, index, overrides=None):
+    from pyhwpxlib.cli import _classify_fonts
+    from pyhwpxlib.font_resolver import FontResolver
+    return {f["declared"]: f for f in _classify_fonts(
+        set(faces), overrides, FontResolver(index=index))}
+
+
+def test_fc_02_not_installed_is_alias_to_bundled():
+    got = _classify(["함초롬돋움", "함초롬바탕", "MyCustomFace"], index={})
+    for f in got.values():
+        assert f["status"] == "alias", f
+        assert f["source"] == "bundled"
+        assert f["family"] == "NanumGothic"
         assert "NanumGothic" in f["resolved"]
+
+
+def test_fc_02b_installed_font_is_ok_system(tmp_path: Path):
+    ttf = tmp_path / "HCRBatang.ttf"
+    ttf.write_bytes(b"x")
+    e = _entry("HCR Batang", ttf)
+    got = _classify(["함초롬바탕", "함초롬돋움"],
+                    index={"함초롬바탕": e, "hcr batang": e})
+    assert got["함초롬바탕"]["status"] == "ok"
+    assert got["함초롬바탕"]["source"] == "system"
+    assert got["함초롬바탕"]["family"] == "HCR Batang"
+    assert got["함초롬바탕"]["resolved"] == str(ttf)
+    assert got["함초롬돋움"]["status"] == "alias"
+
+
+def test_fc_02c_latin_only_font_flags_korean_fallback(tmp_path: Path):
+    ttf = tmp_path / "Arial.ttf"
+    ttf.write_bytes(b"x")
+    got = _classify(["Arial"], index={"arial": _entry("Arial", ttf, korean=False)})
+    assert got["Arial"]["status"] == "ok"
+    assert got["Arial"]["korean"] is False
+    assert got["Arial"]["korean_fallback"] == "NanumGothic"
+
+
+def test_fc_02d_cli_agrees_with_png_resolver(tmp_path: Path):
+    """The CLI answer is the resolver's answer on this host, whatever it has."""
+    from pyhwpxlib.font_resolver import FontResolver
+    doc = _make_doc_with_fonts(tmp_path / "ham.hwpx", ["함초롬바탕"])
+    f = next(x for x in _run_font_check(doc)["fonts"] if x["declared"] == "함초롬바탕")
+    entry = FontResolver().resolve(["함초롬바탕"], need_korean=False)
+    assert f["family"] == entry.family
+    assert f["status"] == ("ok" if entry.source == "system" else "alias")
 
 
 # ── T-FC-03: --font-map override resolves a previously fallback font ──
