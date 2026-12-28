@@ -1126,6 +1126,7 @@ def _cmd_png(args: argparse.Namespace) -> None:
             scale=args.scale,
             font_name=args.font,
             register_fonts=not args.no_register_fonts,
+            force_font=args.force_font,
         )
     except (ImportError, FileNotFoundError, ValueError) as e:
         msg = {"command": "png", "ok": False, "error": str(e)}
@@ -1515,14 +1516,17 @@ def main(argv: list[str] | None = None) -> None:
 
     p_png = sub.add_parser(
         "png",
-        help="(v0.17.3+) Render an HWPX page to PNG (cairosvg + bundled NanumGothic font fix)",
+        help="(v0.17.3+) Render an HWPX page to PNG (cairosvg; document fonts when installed, else NanumGothic)",
     )
     p_png.add_argument("input", help="Input .hwpx file")
     p_png.add_argument("-o", "--output", help="Output .png file (default: <input>_preview_p<page>.png)")
     p_png.add_argument("--page", type=int, default=0, help="Page index (0-based, default 0)")
     p_png.add_argument("--scale", type=float, default=1.2, help="DPI scale factor (default 1.2)")
     p_png.add_argument("--font", default="NanumGothic",
-                       help="fontconfig font name to substitute (default NanumGothic)")
+                       help="fontconfig font name used when a document font is not installed "
+                            "(default NanumGothic)")
+    p_png.add_argument("--force-font", action="store_true",
+                       help="Draw everything with --font, ignoring the document's fonts")
     p_png.add_argument("--no-register-fonts", action="store_true",
                        help="Skip bundled-font fontconfig registration (use when fonts already installed)")
     p_png.add_argument("--json", action="store_true", help="JSON output")

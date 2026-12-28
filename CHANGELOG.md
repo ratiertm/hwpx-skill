@@ -6,6 +6,31 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## Unreleased
+
+### Changed
+
+- PNG preview (`render_to_png`, `render_pages_to_png`, `pyhwpxlib png`, MCP
+  `hwpx_render_png`) no longer replaces every font with NanumGothic. Each run
+  is drawn — and measured — with the document's own font when fontconfig has
+  it installed (`함초롬바탕` → `HCR Batang`, `맑은 고딕` → `Malgun Gothic`), and
+  with NanumGothic only when it does not. On a host without the document's
+  fonts the drawn output is as before. New module `pyhwpxlib.font_resolver`
+  (`FontResolver`, `rewrite_svg_fonts`), `RhwpEngine(font_resolver=...)`.
+- `font_name` / `--font` is now the fallback family rather than the family
+  for everything. `force_font=True` / `--force-font` restores the old
+  behaviour for output that must not depend on the host's fonts.
+- Bold text in a family without a bold face is thickened with a thin stroke
+  (Cairo does not synthesize bold).
+
+### Fixed
+
+- Measuring and drawing could use different fonts in the PNG path (a
+  `맑은 고딕` run was measured with the platform gothic but drawn with
+  NanumGothic). Both now come from the same resolver.
+
+---
+
 ## 0.20.1 — 2026-12-24
 
 > **Letter-spacing autofit: accuracy and coverage.**

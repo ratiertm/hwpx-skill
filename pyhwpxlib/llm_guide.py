@@ -346,13 +346,15 @@ tree = doc.get_page_render_tree(0)               # {type, bbox, children}
 # PNG export (v0.17.3+) — handles the Korean-tofu pitfall automatically
 from pyhwpxlib.api import render_to_png
 png_path = render_to_png("output.hwpx", page=0)  # → output_preview_p0.png
-# Pipeline: rhwp SVG → regex-substitute every font-family to bundled
-# NanumGothic (registered to fontconfig) → cairosvg.svg2png. The
-# substitution is critical: cairosvg cannot resolve original Korean
-# font names like 함초롬바탕 via fontconfig, so without it CJK text
-# renders as tofu (□□□). Don't try render_page_svg(embed_fonts=True)
-# + cairosvg — cairosvg's @font-face support fails for CJK even when
-# the embedded subset is valid. Use render_to_png() instead.
+# Pipeline: rhwp SVG → resolve each font-family stack to one family
+# fontconfig can find → cairosvg.svg2png. The document's own font is
+# used when it is installed (함초롬바탕 → "HCR Batang"); otherwise the
+# bundled NanumGothic. Left as rhwp emits them the stacks render CJK
+# text as tofu (□□□). render_to_png(..., force_font=True) draws
+# everything in NanumGothic regardless of installed fonts (the
+# pre-0.20.2 behaviour — host-independent output). Don't try
+# render_page_svg(embed_fonts=True) + cairosvg — cairosvg's @font-face
+# support fails for CJK even when the embedded subset is valid.
 ```
 
 CLI:
@@ -360,6 +362,7 @@ CLI:
 pyhwpxlib png input.hwpx                          # → input_preview_p0.png
 pyhwpxlib png input.hwpx --page 1 --scale 2.0    # higher DPI
 pyhwpxlib png input.hwpx --json                   # machine-readable result
+pyhwpxlib png input.hwpx --force-font             # NanumGothic only, ignore installed fonts
 ```
 
 MCP: `hwpx_render_png(hwpx_path, output_path, page, scale, font_name, register_fonts)`.
@@ -373,10 +376,10 @@ Store/Linker/Instance setup:
 
 ```python
 from pyhwpxlib.api import render_to_png
-from pyhwpxlib.rhwp_bridge import RhwpEngine, NANUM_GOTHIC_REGULAR
+from pyhwpxlib.font_resolver import FontResolver
+from pyhwpxlib.rhwp_bridge import RhwpEngine
 
-font_map = {"함초롬바탕": NANUM_GOTHIC_REGULAR, ...}
-engine = RhwpEngine(font_map=font_map)
+engine = RhwpEngine(font_resolver=FontResolver())  # measure = draw fonts
 for path in many_files:
     render_to_png(path, engine=engine)   # 5 calls: ~70ms each instead of ~880ms
 ```

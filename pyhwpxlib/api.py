@@ -2771,6 +2771,42 @@ def _register_bundled_fonts(font_dir: Optional[str] = None) -> str:
     return font_dir
 
 
+def _png_engine_and_font_fixer(font_name: str, force_font: bool, engine):
+    """Return ``(engine, fix_fonts)`` for the PNG pipeline.
+
+    ``fix_fonts(svg)`` rewrites the ``font-family`` attributes so Cairo can
+    resolve them. A new engine (when ``engine`` is None) measures text with
+    the same fonts ``fix_fonts`` selects.
+    """
+    from .rhwp_bridge import RhwpEngine
+
+    if force_font:
+        if engine is None:
+            from .rhwp_bridge import NANUM_GOTHIC_REGULAR
+            # Measure with the bundled NanumGothic to match the draw side.
+            engine = RhwpEngine(font_map={
+                name: NANUM_GOTHIC_REGULAR for name in (
+                    "함초롬바탕", "함초롬돋움", "휴먼명조", "바탕", "Batang",
+                    "NanumGothic", "나눔고딕", "serif", "sans-serif",
+                )
+            })
+
+        def _force(svg: str) -> str:
+            return _re.sub(r'font-family="[^"]*"', f'font-family="{font_name}"', svg)
+
+        return engine, _force
+
+    from .font_resolver import FontResolver, rewrite_svg_fonts
+
+    resolver = getattr(engine, "font_resolver", None) if engine is not None else None
+    if resolver is None:
+        resolver = FontResolver(fallback_family=font_name)
+    if engine is None:
+        engine = RhwpEngine(font_resolver=resolver)
+
+    return engine, lambda svg: rewrite_svg_fonts(svg, resolver)
+
+
 def render_to_png(
     hwpx_path: str,
     output_path: Optional[str] = None,
@@ -2780,25 +2816,31 @@ def render_to_png(
     font_name: str = "NanumGothic",
     register_fonts: bool = True,
     engine: Optional["RhwpEngine"] = None,  # noqa: F821 — forward ref to rhwp_bridge.RhwpEngine
+    force_font: bool = False,
 ) -> str:
     """Render one page of an HWPX document to PNG.
 
-    Pipeline: ``RhwpEngine.render_page_svg`` → regex-substitute every
-    ``font-family`` attribute to ``font_name`` → ``cairosvg.svg2png``.
+    Pipeline: ``RhwpEngine.render_page_svg`` → resolve every
+    ``font-family`` stack to one installed family → ``cairosvg.svg2png``.
 
-    The font-family substitution is the crucial step: rhwp emits SVG
-    referencing original Korean font names (e.g. ``함초롬바탕``), which
-    Cairo / fontconfig fails to resolve in headless or sandboxed
-    environments — text renders as tofu (□□□). Replacing every
-    ``font-family`` to a single fontconfig-known name fixes it.
+    rhwp emits each run with a stack, original font first (e.g.
+    ``함초롬바탕,'Batang','바탕','AppleMyungjo','Noto Serif KR',serif``).
+    Cairo cannot use that as is — Korean text renders as tofu (□□□) — so
+    each stack is reduced to one family: the document's own font (the
+    first of the stack) when it is installed and covers the text, else
+    ``font_name``. Text is measured with the same font it is drawn with,
+    so a host that has the document's fonts lays it out with them. Up to
+    0.20.1 every stack became ``font_name``; ``force_font=True`` restores
+    that. See :mod:`pyhwpxlib.font_resolver`.
 
     Args:
         hwpx_path: input ``.hwpx`` file path.
         output_path: output ``.png`` path. Default: ``{stem}_preview_p{page}.png``.
         page: 0-based page index.
         scale: cairosvg DPI scale (default 1.2 ≈ 110 DPI).
-        font_name: fontconfig name to substitute everywhere. Must resolve
-            on the host. Default ``"NanumGothic"`` works after
+        font_name: fontconfig name used when the document's font is not
+            installed (or for everything, with ``force_font``). Must
+            resolve on the host. Default ``"NanumGothic"`` works after
             ``register_fonts=True`` (default) or manual install.
         register_fonts: when True, copy bundled NanumGothic into
             ``~/.local/share/fonts`` and refresh ``fc-cache`` (idempotent,
@@ -2810,6 +2852,12 @@ def render_to_png(
             already amortizes that cost across calls, so passing ``engine=``
             mostly saves the per-call ``Store``/``Linker``/``Instance``
             setup (~5-10ms each). The caller owns the engine's lifecycle.
+            Build it with ``RhwpEngine(font_resolver=FontResolver())`` so
+            measuring and drawing agree; an engine without a resolver is
+            still drawn with resolved fonts but measures with its own map.
+        force_font: draw and measure everything with ``font_name``,
+            ignoring the document's fonts (the pre-0.20.2 behaviour). Use
+            it for output that must not depend on which fonts the host has.
 
     Returns:
         Output PNG path.
@@ -2827,10 +2875,7 @@ def render_to_png(
         raise FileNotFoundError(f"HWPX file not found: {hwpx_path}")
 
     try:
-        from pyhwpxlib.rhwp_bridge import (
-            RhwpEngine,
-            NANUM_GOTHIC_REGULAR,
-        )
+        from pyhwpxlib.rhwp_bridge import RhwpEngine  # noqa: F401
     except ImportError as e:
         raise ImportError(
             "render_to_png requires the [preview] extra. "
@@ -2848,22 +2893,7 @@ def render_to_png(
     if register_fonts:
         _register_bundled_fonts()
 
-    if engine is None:
-        # Map every Korean / generic font family to the bundled NanumGothic
-        # so rhwp's text-measurement also resolves consistently. The regex
-        # substitution below handles the SVG-emission side.
-        font_map = {
-            "함초롬바탕": NANUM_GOTHIC_REGULAR,
-            "함초롬돋움": NANUM_GOTHIC_REGULAR,
-            "휴먼명조": NANUM_GOTHIC_REGULAR,
-            "바탕": NANUM_GOTHIC_REGULAR,
-            "Batang": NANUM_GOTHIC_REGULAR,
-            "NanumGothic": NANUM_GOTHIC_REGULAR,
-            "나눔고딕": NANUM_GOTHIC_REGULAR,
-            "serif": NANUM_GOTHIC_REGULAR,
-            "sans-serif": NANUM_GOTHIC_REGULAR,
-        }
-        engine = RhwpEngine(font_map=font_map)
+    engine, fix_fonts = _png_engine_and_font_fixer(font_name, force_font, engine)
 
     doc = engine.load(hwpx_path)
 
@@ -2874,13 +2904,9 @@ def render_to_png(
 
     svg = doc.render_page_svg(page)
 
-    # Crucial: replace every font-family attr so cairosvg/Cairo finds the
-    # font via fontconfig. Without this, Korean glyphs render as tofu.
-    svg_fixed = _re.sub(
-        r'font-family="[^"]*"',
-        f'font-family="{font_name}"',
-        svg,
-    )
+    # Crucial: every font-family must end up as one name fontconfig can
+    # find. Left as rhwp emits them, Korean glyphs render as tofu.
+    svg_fixed = fix_fonts(svg)
 
     if output_path is None:
         stem = os.path.splitext(hwpx_path)[0]
@@ -2903,15 +2929,17 @@ def render_pages_to_png(
     font_name: str = "NanumGothic",
     register_fonts: bool = True,
     max_workers: Optional[int] = None,
+    force_font: bool = False,
 ) -> List[str]:
     """Render all pages of an HWPX document to PNGs in parallel.
 
     Uses a thread pool to parallelize SVG generation and PNG conversion.
     Significantly faster than sequential render_to_png for multi-page docs.
+    Fonts are resolved as in :func:`render_to_png` (``font_name``,
+    ``force_font``).
     """
     import os
     from concurrent.futures import ThreadPoolExecutor
-    from .rhwp_bridge import RhwpEngine, NANUM_GOTHIC_REGULAR
 
     if not os.path.exists(hwpx_path):
         raise FileNotFoundError(f"HWPX file not found: {hwpx_path}")
@@ -2928,19 +2956,7 @@ def render_pages_to_png(
         out_dir = os.getcwd()
     os.makedirs(out_dir, exist_ok=True)
 
-    font_map = {
-        "함초롬바탕": NANUM_GOTHIC_REGULAR,
-        "함초롬돋움": NANUM_GOTHIC_REGULAR,
-        "휴먼명조": NANUM_GOTHIC_REGULAR,
-        "바탕": NANUM_GOTHIC_REGULAR,
-        "Batang": NANUM_GOTHIC_REGULAR,
-        "NanumGothic": NANUM_GOTHIC_REGULAR,
-        "나눔고딕": NANUM_GOTHIC_REGULAR,
-        "serif": NANUM_GOTHIC_REGULAR,
-        "sans-serif": NANUM_GOTHIC_REGULAR,
-    }
-
-    engine = RhwpEngine(font_map=font_map)
+    engine, fix_fonts = _png_engine_and_font_fixer(font_name, force_font, None)
     doc = engine.load(hwpx_path)
     page_count = doc.page_count
     stem = os.path.splitext(os.path.basename(hwpx_path))[0]
@@ -2951,7 +2967,7 @@ def render_pages_to_png(
 
     # 2. Parallel SVG to PNG conversion
     def _to_png(idx):
-        svg_fixed = _re.sub(r'font-family="[^"]*"', f'font-family="{font_name}"', svgs[idx])
+        svg_fixed = fix_fonts(svgs[idx])
         cairosvg.svg2png(
             bytestring=svg_fixed.encode("utf-8"),
             write_to=output_paths[idx],

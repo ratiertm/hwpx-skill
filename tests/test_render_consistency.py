@@ -80,17 +80,15 @@ def test_render_consecutive_byte_identical(tmp_path, _anchor_input):
 
 def test_render_with_engine_di_byte_identical(tmp_path, _anchor_input, anchor_sha256):
     from pyhwpxlib.api import render_to_png
-    from pyhwpxlib.rhwp_bridge import RhwpEngine, NANUM_GOTHIC_REGULAR
-
-    font_map = {k: NANUM_GOTHIC_REGULAR for k in
-                ("함초롬바탕", "함초롬돋움", "휴먼명조", "바탕", "Batang",
-                 "NanumGothic", "나눔고딕", "serif", "sans-serif")}
+    from pyhwpxlib.font_resolver import FontResolver
+    from pyhwpxlib.rhwp_bridge import RhwpEngine
 
     out_default = render_to_png(_anchor_input, str(tmp_path / "d.png"),
                                 page=0, scale=1.0, register_fonts=False)
+    # 같은 글꼴 해석기를 쓰는 엔진이어야 측정·그리기가 기본 경로와 일치한다
     out_di = render_to_png(_anchor_input, str(tmp_path / "e.png"),
                            page=0, scale=1.0, register_fonts=False,
-                           engine=RhwpEngine(font_map=font_map))
+                           engine=RhwpEngine(font_resolver=FontResolver()))
     assert hashlib.sha256(open(out_default, "rb").read()).hexdigest() == anchor_sha256
     assert hashlib.sha256(open(out_di, "rb").read()).hexdigest() == anchor_sha256
 

@@ -285,7 +285,7 @@ def _get_engine_and_module(wasm_path: str) -> tuple[object, object]:
 # same output. functools.lru_cache is thread-safe.
 @functools.lru_cache(maxsize=4096)
 def _measure_text_cached(
-    font_path: str, size_int: int, text: str, is_bold: bool
+    font_path: str, size_int: int, text: str, is_bold: bool, index: int = 0
 ) -> float:
     if not _HAS_PIL:
         # Heuristic kept identical to legacy path (preserves accuracy when
@@ -300,7 +300,7 @@ def _measure_text_cached(
                 w += size_int * 0.5
         return w
     try:
-        ft = ImageFont.truetype(font_path, size_int)
+        ft = ImageFont.truetype(font_path, size_int, index=index)
     except Exception:
         ft = ImageFont.truetype(_KOREAN_FALLBACK, size_int)
     try:
@@ -315,12 +315,19 @@ class _TextMeasurer:
     """Measures text width given a CSS-style font string like
     ``bold 1000px "HY견고딕", 'Malgun Gothic', sans-serif``.
     Uses Pillow if available, otherwise returns a char-count heuristic.
+
+    With ``resolver`` (a :class:`pyhwpxlib.font_resolver.FontResolver`) the
+    font is whichever installed family the resolver picks for the stack —
+    the same choice :func:`~pyhwpxlib.font_resolver.rewrite_svg_fonts` makes
+    when the SVG is drawn — and ``font_map`` is not consulted for measuring.
     """
 
-    def __init__(self, font_map: Optional[dict[str, str]] = None):
+    def __init__(self, font_map: Optional[dict[str, str]] = None,
+                 resolver=None):
         self._map = dict(_DEFAULT_FONT_MAP)
         if font_map:
             self._map.update({k.lower(): v for k, v in font_map.items()})
+        self._resolver = resolver
         self._cache: dict[tuple[str, int], object] = {}  # (path, size_int) -> ImageFont
         self._css_cache: dict[str, tuple[list[str], float, bool]] = {}  # css_str -> parsed
 
@@ -365,9 +372,13 @@ class _TextMeasurer:
             fams, size, is_bold = self._parse_css_font(css_font)
             self._css_cache[css_font] = (fams, size, is_bold)
 
-        path = self._resolve_path(fams)
         isize = max(1, int(round(size)))
-        w = _measure_text_cached(path, isize, text, is_bold)
+        if self._resolver is not None:
+            from pyhwpxlib.font_resolver import needs_cjk
+            entry = self._resolver.resolve(fams, needs_cjk(text))
+            w = _measure_text_cached(entry.path, isize, text, is_bold, entry.index)
+        else:
+            w = _measure_text_cached(self._resolve_path(fams), isize, text, is_bold)
         if _HAS_PIL and isize and isize != size:
             w *= size / isize
         return w
@@ -507,7 +518,8 @@ class RhwpEngine:
     """
 
     def __init__(self, wasm_path: Optional[str | Path] = None,
-                 font_map: Optional[dict[str, str]] = None):
+                 font_map: Optional[dict[str, str]] = None,
+                 font_resolver=None):
         if not _HAS_WASMTIME:
             raise ImportError(_WASMTIME_INSTALL_HINT)
         self._wasm_path = Path(wasm_path) if wasm_path else _find_wasm()
@@ -515,7 +527,10 @@ class RhwpEngine:
         # ~851ms WASM compilation cost across instances.
         self._engine, self._module = _get_engine_and_module(str(self._wasm_path))
         self._store = wasmtime.Store(self._engine)
-        self._measurer = _TextMeasurer(font_map=font_map)
+        # When set, text is measured with the installed font the resolver
+        # picks for each stack (see pyhwpxlib.font_resolver).
+        self.font_resolver = font_resolver
+        self._measurer = _TextMeasurer(font_map=font_map, resolver=font_resolver)
         self._linker = self._build_linker()
         self._instance = self._linker.instantiate(self._store, self._module)
         self._exports = {
