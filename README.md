@@ -2,7 +2,7 @@
 
 Tell an AI what you want, get a formatted Hancom Office document. No Hancom Office installation required.
 
-[**한국어 문서**](README_KO.md)
+[**한국어 문서**](README_KO.md) · [**설치 및 스킬 사용 가이드 (Korean)**](docs/GETTING_STARTED_KO.md)
 
 ## What's new
 

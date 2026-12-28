@@ -2,7 +2,7 @@
 
 파이썬으로 .hwpx 파일을 생성하는 오픈소스 도구입니다. 한컴오피스 설치가 필요 없습니다.
 
-[**English**](README.md)
+[**English**](README.md) · [**설치 및 스킬 사용 가이드**](docs/GETTING_STARTED_KO.md)
 
 ## 어떤 상황에 쓰나요
 
