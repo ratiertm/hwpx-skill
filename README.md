@@ -6,29 +6,118 @@ Tell an AI what you want, get a formatted Hancom Office document. No Hancom Offi
 
 ## What's new
 
-- **v0.17.3** (2026-05-05) — PNG export — `pyhwpxlib.api.render_to_png()` + CLI `pyhwpxlib png` + MCP `hwpx_render_png`. Bypasses cairosvg's `@font-face` CJK limitation by substituting `font-family` to bundled NanumGothic. No more Korean tofu (□□□) when generating PNG previews.
-- **v0.17.2** (2026-05-04) — built-in LLM guide (`pyhwpxlib.llm_guide.GUIDE`, MCP `hwpx_guide()`) refreshed v0.10.0 → v0.17.2 with workspace persistence, `page-guard`, JSON 19/19, Critical Rules #10–#13, etc.
-- **v0.17.1** (2026-05-04) — `font-check --font-map <path>` user override, status taxonomy `ok/alias/fallback/missing`, lazy `wasmtime` import (font resolution works without `[preview]` extra), MCP `hwpx_template_save_session` (single-call diarization-loop close).
-- **v0.17.0** (2026-05-01) — workspace persistence: per-template folder under `~/.local/share/pyhwpxlib/templates/<name>/` with `decisions.md` / `history.json` / `outputs/` auto-tracked across chat sessions.
+- **v0.20.2** (2026-12-28) — PNG preview uses the document's own fonts when they are installed, and falls back to bundled NanumGothic only when they are not. `font-check` reports what the preview actually draws with.
+- **v0.20.1** (2026-12-24) — letter-spacing autofit: better accuracy and coverage.
+- **v0.20.0** (2026-12-24) — letter-spacing autofit (`autofit_spacing()`, CLI `autofit-spacing`, MCP `hwpx_autofit_spacing`): removes words cut at line ends by adjusting letter spacing.
+- **v0.19.4** (2026-12-24) — HWP → HWPX conversion reads table placement from the source file.
 
 Full history: [CHANGELOG.md](CHANGELOG.md).
 
 ## The main idea
 
-Describe your document in plain language to any LLM (Claude Code, Cursor, ChatGPT, ...) and it generates a `.hwpx` file using this skill's CLI commands:
+Describe your document in plain language to an AI agent (Claude Code, Claude, Cursor, ...) and it generates a `.hwpx` file with `pyhwpxlib`:
 
 ```
 You: "3분기 매출 보고서를 만들어줘. 제목, 개요, 월별 매출 표,
       핵심 성과 3개를 글머리표로, 마지막에 요약."
 
-AI → runs CLI commands → report.hwpx (ready to open in Hancom Office)
+AI → calls pyhwpxlib → report.hwpx (ready to open in Hancom Office)
 ```
 
-The AI agent reads the CLI skill metadata, picks the right commands (`document new`, `style add`, `table add`, `structure bullet-list`, ...), and assembles the document. You get a formatted `.hwpx` file without writing any code or opening Hancom Office.
+The agent learns how to use the library from the **hwpx skill** in [`skill/`](skill/), which tells it to build the document, validate it, render a preview and check the result. You can also call the same library yourself from Python or the command line.
 
-The **Web UI** also works -- type what you want in the LLM tab, Claude generates it, and you download the `.hwpx`. Uses Claude Code's OAuth session, no API key needed.
+## Installation
 
-## Other ways to create documents
+```bash
+pip install pyhwpxlib
+```
+
+Python 3.10 or later is recommended. The base install has no dependencies and covers creating, converting and editing documents. Optional features are extras:
+
+| Extra | Adds |
+|-------|------|
+| `preview` | Page rendering to SVG / PNG, `page-guard` page counts |
+| `hwp` | Reading and converting legacy `.hwp` files |
+| `images` | Image handling |
+| `lxml` | Letter-spacing autofit |
+| `mcp` | MCP server for Claude Desktop, Cursor, ... (`python -m pyhwpxlib.mcp_server`) |
+| `all` | Everything above |
+
+```bash
+pip install "pyhwpxlib[preview,hwp,images,lxml]"
+```
+
+PNG preview draws with [CairoSVG](https://cairosvg.org/documentation/), which needs the Cairo system library (macOS: `brew install cairo libffi`). In releases up to 0.20.2 the `preview` extra does not pull in `cairosvg`; with those, also run `pip install cairosvg`.
+
+### Install the skill
+
+For Claude Code, unpack the skill into your personal skills folder:
+
+```bash
+curl -fsSL -o hwpx-skill.zip https://raw.githubusercontent.com/ratiertm/hwpx-skill/main/skill/hwpx-skill-0.20.2.zip
+mkdir -p ~/.claude/skills/hwpx
+unzip -oq hwpx-skill.zip -d ~/.claude/skills/hwpx
+```
+
+Then start `claude` in a shell where `pyhwpxlib` is installed and ask for a document, or type `/hwpx`. For the Claude app, upload the same ZIP as a skill. A step-by-step guide in Korean, with example requests and troubleshooting, is in [docs/GETTING_STARTED_KO.md](docs/GETTING_STARTED_KO.md).
+
+## Quick start
+
+**Python:**
+
+```python
+from pyhwpxlib import HwpxBuilder
+
+doc = HwpxBuilder(theme="forest")
+doc.add_heading("Project Report", level=1)
+doc.add_paragraph("")
+doc.add_paragraph("Revenue grew 12% over the previous quarter.")
+doc.add_paragraph("")
+doc.add_table([
+    ["Month", "Revenue"],
+    ["July", "120"],
+    ["August", "135"],
+])
+doc.add_paragraph("")
+doc.add_bullet_list(["New customers", "Higher repeat rate"])
+doc.save("report.hwpx")
+```
+
+**Command line:**
+
+| Task | Command |
+|------|---------|
+| Markdown → HWPX | `pyhwpxlib md2hwpx report.md -o report.hwpx` |
+| HWPX → HTML | `pyhwpxlib hwpx2html report.hwpx -o report.html` |
+| Extract text | `pyhwpxlib text report.hwpx` |
+| Validate the file | `pyhwpxlib validate report.hwpx` |
+| Check for display problems | `pyhwpxlib lint report.hwpx` |
+| Render page 1 to PNG | `pyhwpxlib png report.hwpx -o report.png` |
+| Register a form | `pyhwpxlib template add form.hwpx --name myform` |
+| Fill a registered form | `pyhwpxlib template fill myform -d data.json` |
+| Compare page counts | `pyhwpxlib page-guard --reference form.hwpx --output filled.hwpx` |
+
+Run `pyhwpxlib --help` for the full list.
+
+**HWP → HWPX:**
+
+```python
+from pyhwpxlib.hwp2hwpx import convert
+
+convert("old.hwp", "new.hwpx")
+```
+
+## Legacy CLI harness (cli-anything-hwpx)
+
+> The sections below describe an earlier, separate tool kept in [`hwpx-harness/agent-harness/`](hwpx-harness/agent-harness/). It is not part of the `pyhwpxlib` package on PyPI and is built on the third-party `python-hwpx` library. It is not maintained: with current `python-hwpx` releases (7.x), `document new` and `convert` fail. Use `pyhwpxlib` above for new work.
+
+```bash
+git clone https://github.com/ratiertm/hwpx-skill.git
+cd hwpx-skill/hwpx-harness/agent-harness
+pip install -e .
+```
+
+### Other ways to create documents
 
 **Convert from Markdown** -- one command, automatic formatting:
 
@@ -62,19 +151,9 @@ cli-anything-hwpx --file report.hwpx structure set-columns -n 2
 cli-anything-hwpx --file report.hwpx text extract
 ```
 
-## Installation
+### All commands
 
-```bash
-git clone https://github.com/ratiertm/hwpx-skill.git
-cd hwpx-skill/hwpx/agent-harness
-pip install -e .
-```
-
-Requires Python 3.10+.
-
-## All commands
-
-### Document
+#### Document
 
 | Command | Example | What it does |
 |---------|---------|-------------|
@@ -83,7 +162,7 @@ Requires Python 3.10+.
 | `document save` | `document save output.hwpx` | Save to a path |
 | `document info` | `document info` | Show sections, paragraphs, images count |
 
-### Text
+#### Text
 
 | Command | Example | What it does |
 |---------|---------|-------------|
@@ -92,13 +171,13 @@ Requires Python 3.10+.
 | `text find` | `text find "keyword"` | Search for text |
 | `text replace` | `text replace --old "draft" --new "final"` | Find and replace |
 
-### Styling
+#### Styling
 
 | Command | Example | What it does |
 |---------|---------|-------------|
 | `style add` | `style add "Title" -b -s 16 -c "#0000FF"` | Bold, 16pt, blue text |
 
-### Tables
+#### Tables
 
 | Command | Example | What it does |
 |---------|---------|-------------|
@@ -107,7 +186,7 @@ Requires Python 3.10+.
 | `table set-bgcolor` | `table set-bgcolor -r 0 -c 0 --color "#FFD700"` | Cell background color |
 | `table set-gradient` | `table set-gradient -r 0 -c 0 --start "#FF0000" --end "#0000FF"` | Gradient fill |
 
-### Structure
+#### Structure
 
 | Command | Example | What it does |
 |---------|---------|-------------|
@@ -127,7 +206,7 @@ Requires Python 3.10+.
 | `structure line` | `structure line` | Horizontal line |
 | `structure equation` | `structure equation "E=mc^2"` | Math equation |
 
-### Convert
+#### Convert
 
 | Command | Example | What it does |
 |---------|---------|-------------|
@@ -135,7 +214,7 @@ Requires Python 3.10+.
 
 Markdown conversion handles: `# heading`, `**bold**`, `*italic*`, `` `code` ``, `[link](url)`, `- bullets`, `1. numbers`, ` ``` code blocks ``` `, `| tables |`, `> blockquote`, `---` rules.
 
-### Export
+#### Export
 
 | Command | Example | What it does |
 |---------|---------|-------------|
@@ -143,7 +222,7 @@ Markdown conversion handles: `# heading`, `**bold**`, `*italic*`, `` `code` ``, 
 | `export markdown` | `export markdown -o out.md` | Export as Markdown |
 | `export html` | `export html -o out.html` | Export as HTML |
 
-### Other
+#### Other
 
 | Command | What it does |
 |---------|-------------|
@@ -152,12 +231,12 @@ Markdown conversion handles: `# heading`, `**bold**`, `*italic*`, `` `code` ``, 
 | `validate package` | Validate ZIP/OPC structure |
 | `repl` | Enter interactive editing mode |
 
-## Web UI
+### Web UI
 
 A browser interface with three modes:
 
 ```bash
-cd hwpx/agent-harness
+cd hwpx-harness/agent-harness
 pip install fastapi uvicorn python-multipart
 python -m uvicorn web.server:app --port 8080
 ```
@@ -168,13 +247,13 @@ python -m uvicorn web.server:app --port 8080
 
 Requires [Claude Code](https://claude.ai/claude-code) installed and authenticated (`claude auth login`).
 
-## CSS-Driven Document Styling
+### CSS-Driven Document Styling
 
 HWPX documents are styled using standard CSS files. The converter reads CSS properties and maps them to HWPX XML attributes -- so you control the output by editing CSS.
 
-### Built-in presets
+#### Built-in presets
 
-4 CSS files in `hwpx/agent-harness/web/styles/`:
+4 CSS files in `hwpx-harness/agent-harness/web/styles/`:
 
 | File | Style | Source |
 |------|-------|--------|
@@ -183,7 +262,7 @@ HWPX documents are styled using standard CSS files. The converter reads CSS prop
 | `minimal.css` | Clean, no decorations | Custom |
 | `academic.css` | Formal/academic documents | Custom |
 
-### How it works
+#### How it works
 
 CSS properties are parsed and mapped to HWPX values automatically:
 
@@ -198,7 +277,7 @@ table th { background: #f0f0f0; padding: 6px 13px; }        /* → header bg + c
 hr  { border-bottom: 1px solid #d1d9e0; }                   /* → horizontal rule */
 ```
 
-### CSS → HWPX mapping
+#### CSS → HWPX mapping
 
 | CSS Property | HWPX Equivalent | Example |
 |-------------|----------------|---------|
@@ -216,7 +295,7 @@ hr  { border-bottom: 1px solid #d1d9e0; }                   /* → horizontal ru
 | `table td padding` | cell margin (hasMargin=1) | `6px 13px` |
 | `hr` | line shape | color + width |
 
-### Custom CSS
+#### Custom CSS
 
 Add your own `.css` file to `web/styles/` or upload via the Web UI. Changes apply immediately -- no server restart needed.
 
@@ -228,42 +307,6 @@ h2   { font-size: 14pt; }
 a    { color: #003366; }
 pre  { background: #f0f4f8; }
 table th { background: #003366; padding: 8px 16px; }
-```
-
-## Python API
-
-For programmatic use without the CLI:
-
-```python
-from hwpx import HwpxDocument
-
-doc = HwpxDocument.new()
-
-# Styled heading
-title = doc.ensure_run_style(bold=True, height=1600)
-doc.add_paragraph("Project Report", char_pr_id_ref=title)
-
-# Bullet list
-doc.add_bullet_list(["Phase 1", "Phase 2", "Phase 3"])
-
-# Code block
-doc.add_code_block('print("hello")', language="python")
-
-# Table with gradient header
-tbl = doc.add_table(3, 2)
-tbl.set_cell_text(0, 0, "Name")
-tbl.set_cell_text(0, 1, "Value")
-doc.set_cell_gradient(0, 0, 0,
-    start_color="#4A90D9", end_color="#1A5276")
-
-# 2-column layout
-doc.set_columns(2, separator_type="SOLID")
-
-# Hyperlink
-doc.add_hyperlink("Click here", "https://example.com")
-
-# Save
-doc.save_to_path("report.hwpx")
 ```
 
 ## Korean Official Documents (공문/기안문) — v0.10.0+
@@ -335,7 +378,7 @@ This project is built upon the following open-source projects:
 ## Known Limitations
 
 - Complex cell-merge layouts may require manual review
-- No built-in HWPX preview (verify in Hancom Office or Whale)
+- The built-in preview is an approximation; check the final file in Hancom Office or Whale
 - CSS→HWPX mapping covers 46 major properties only
 - Image OCR for form text requires a separate API key
 

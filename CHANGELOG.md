@@ -6,6 +6,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## Unreleased
+
+### Fixed
+
+- The `preview` and `all` extras now install `cairosvg`, which the PNG
+  preview (`render_to_png`, `pyhwpxlib png`) needs. Before,
+  `pip install "pyhwpxlib[preview]"` left `pyhwpxlib png` failing with
+  "render_to_png requires cairosvg".
+
+### Docs
+
+- `README.md`: installation and quick start now describe `pyhwpxlib`
+  (`pip install pyhwpxlib`); the `cli-anything-hwpx` sections are marked
+  as the legacy harness with its real path.
+
+---
+
 ## 0.20.2 — 2026-12-28
 
 > **PNG preview uses the document's own fonts.**
