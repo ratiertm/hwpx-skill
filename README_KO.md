@@ -18,7 +18,24 @@
 pip install pyhwpxlib
 ```
 
-Python 3.10 이상 필요.
+Python 3.10 이상을 권장합니다. 기본 설치만으로 문서 생성·변환·편집이 되고, 나머지는 선택 기능입니다.
+
+| 이름 | 추가되는 기능 |
+|------|--------------|
+| `preview` | SVG / PNG 미리보기, `page-guard` 쪽수 비교 |
+| `hwp` | 구형 `.hwp` 읽기와 변환 |
+| `images` | 이미지 처리 |
+| `lxml` | 자간 자동조정 |
+| `mcp` | Claude Desktop, Cursor 등에 연결하는 MCP 서버 |
+| `all` | 위 전부 |
+
+```bash
+pip install "pyhwpxlib[preview,hwp,images,lxml]"
+```
+
+0.20.2 까지는 `preview` 에 `cairosvg` 가 빠져 있으므로, PNG 미리보기를 쓰려면 `pip install cairosvg` 도 실행합니다.
+
+Claude 에서 말로 문서를 만들려면 hwpx 스킬도 설치합니다. 순서는 [설치 및 스킬 사용 가이드](docs/GETTING_STARTED_KO.md)에 있습니다.
 
 ## 빠른 시작
 
@@ -125,35 +142,34 @@ AI → pyhwpxlib 호출 → 보고서.hwpx
 
 ```bash
 # 1. 압축 풀기
-python -m pyhwpxlib unpack document.hwpx unpacked/
+pyhwpxlib unpack document.hwpx -o unpacked/
 
 # 2. XML 직접 편집 (원본 문자열 교체 방식)
 
 # 3. 다시 묶기
-python -m pyhwpxlib pack unpacked/ output.hwpx
+pyhwpxlib pack unpacked/ -o output.hwpx
 
 # 4. 검증
-python -m pyhwpxlib validate output.hwpx
+pyhwpxlib validate output.hwpx
 ```
 
 ## CLI 명령어
 
-CLI로도 단계별 문서 생성이 가능합니다:
+| 할 일 | 명령 |
+|-------|------|
+| 마크다운 → HWPX | `pyhwpxlib md2hwpx 보고서.md -o 보고서.hwpx` |
+| HWPX → HTML | `pyhwpxlib hwpx2html 보고서.hwpx -o 보고서.html` |
+| 텍스트 추출 | `pyhwpxlib text 보고서.hwpx` |
+| 문서 정보 | `pyhwpxlib info 보고서.hwpx` |
+| 파일 구조 검사 | `pyhwpxlib validate 보고서.hwpx` |
+| 표시 문제 점검 | `pyhwpxlib lint 보고서.hwpx` |
+| 비표준 구조 진단·보정 | `pyhwpxlib doctor 보고서.hwpx --fix` |
+| 첫 쪽 PNG 미리보기 | `pyhwpxlib png 보고서.hwpx -o 보고서.png` |
+| 양식 등록 | `pyhwpxlib template add 양식.hwpx --name myform` |
+| 등록한 양식 채우기 | `pyhwpxlib template fill myform -d data.json` |
+| 원본과 쪽수 비교 | `pyhwpxlib page-guard --reference 양식.hwpx --output 결과.hwpx` |
 
-```bash
-# 빈 문서 만들기
-pyhwpxlib document new -o 보고서.hwpx
-
-# 스타일 텍스트 추가
-pyhwpxlib --file 보고서.hwpx style add "프로젝트 보고서" --bold --font-size 16
-
-# 표 추가
-pyhwpxlib --file 보고서.hwpx table add -r 3 -c 2 \
-  -h "이름,역할" -d "김철수,개발자" -d "이영희,디자이너"
-
-# 텍스트 추출
-pyhwpxlib --file 보고서.hwpx text extract
-```
+전체 목록은 `pyhwpxlib --help` 로 볼 수 있습니다. 제목·표·목록을 하나씩 쌓아 문서를 만드는 일은 CLI 가 아니라 위의 `HwpxBuilder` 로 합니다.
 
 ## 공문(기안문) 생성 — v0.10.0+
 
@@ -221,7 +237,7 @@ HWPX는 한컴오피스의 차세대 문서 포맷입니다. ZIP 안에 XML 파�
 ## 알려진 한계
 
 - 복잡한 셀 병합 레이아웃은 수동 검토 필요
-- HWPX 렌더링 미리보기 미지원 (한컴오피스에서 직접 확인)
+- 내장 미리보기는 근사치입니다. 최종 결과는 한컴오피스나 웨일에서 확인하세요
 - CSS→HWPX 매핑은 주요 속성 46개만 지원
 - 이미지 내 텍스트 인식(OCR)은 별도 API 키 필요
 

@@ -27,14 +27,14 @@ pip install cli-anything-hwpx
 
 # From source
 git clone <repo>
-cd hwpx/agent-harness
+cd hwpx-harness/agent-harness
 pip install -e .
 ```
 
 ## Requirements
 
 - Python >= 3.10
-- python-hwpx >= 2.8.0
+- python-hwpx fork: [ratiertm/python-hwpx](https://github.com/ratiertm/python-hwpx) (installed from GitHub by `pip install -e .`; the PyPI package does not work)
 - click >= 8.0.0
 - prompt-toolkit >= 3.0.0
 

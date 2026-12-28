@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from hwpx import HwpxDocument
 
+from . import compat
+
 
 def list_sections(doc: HwpxDocument) -> list[dict]:
     """List all sections with paragraph counts."""
@@ -140,19 +142,19 @@ def add_code_block(doc: HwpxDocument, code: str, *,
                    language: str | None = None,
                    font: str = "D2Coding") -> dict:
     """Add a code block with monospace font and background."""
-    paras = doc.add_code_block(code, language=language, font=font)
+    paras = compat.add_code_block(doc, code, language=language, font=font)
     return {"lines": len(paras), "language": language, "status": "added"}
 
 
 def add_nested_bullet_list(doc: HwpxDocument, items: list[tuple[int, str]]) -> dict:
     """Add a nested bullet list. Each item is (level, text)."""
-    paras = doc.add_nested_bullet_list(items)
+    paras = compat.add_nested_bullet_list(doc, items)
     return {"items": len(paras), "levels": len(set(l for l, _ in items)), "status": "added"}
 
 
 def add_nested_numbered_list(doc: HwpxDocument, items: list[tuple[int, str]]) -> dict:
     """Add a nested numbered list. Each item is (level, text)."""
-    paras = doc.add_nested_numbered_list(items)
+    paras = compat.add_nested_numbered_list(doc, items)
     return {"items": len(paras), "levels": len(set(l for l, _ in items)), "status": "added"}
 
 
@@ -173,9 +175,9 @@ def set_cell_gradient(doc: HwpxDocument, table_index: int,
                       gradient_type: str = "LINEAR",
                       angle: int = 0) -> dict:
     """Set gradient fill on a table cell."""
-    doc.set_cell_gradient(table_index, row, col,
-                          start_color=start_color, end_color=end_color,
-                          gradient_type=gradient_type, angle=angle)
+    compat.set_cell_gradient(doc, table_index, row, col,
+                             start_color=start_color, end_color=end_color,
+                             gradient_type=gradient_type, angle=angle)
     return {"table": table_index, "row": row, "col": col,
             "start": start_color, "end": end_color,
             "type": gradient_type, "status": "set"}

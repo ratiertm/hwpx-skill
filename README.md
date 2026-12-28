@@ -109,7 +109,7 @@ convert("old.hwp", "new.hwpx")
 
 ## Legacy CLI harness (cli-anything-hwpx)
 
-> The sections below describe an earlier, separate tool kept in [`hwpx-harness/agent-harness/`](hwpx-harness/agent-harness/). It is not part of the `pyhwpxlib` package on PyPI and is built on the third-party `python-hwpx` library. It is not maintained: with current `python-hwpx` releases (7.x), `document new` and `convert` fail. Use `pyhwpxlib` above for new work.
+> The sections below describe an earlier, separate tool kept in [`hwpx-harness/agent-harness/`](hwpx-harness/agent-harness/). It is not part of the `pyhwpxlib` package on PyPI. It is built on a fork of `python-hwpx` ([ratiertm/python-hwpx](https://github.com/ratiertm/python-hwpx)), which `pip install -e .` fetches from GitHub; the `python-hwpx` on PyPI does not work with it. `table set-gradient` is not available with that fork. Use `pyhwpxlib` above for new work.
 
 ```bash
 git clone https://github.com/ratiertm/hwpx-skill.git

@@ -10,6 +10,8 @@ import re
 import uuid as _uuid
 import xml.etree.ElementTree as ET
 
+from . import compat
+
 _HP_NS = "http://www.hancom.co.kr/hwpml/2011/paragraph"
 _PAGE_WIDTH = 42520  # A4 body width in hwpunit
 
@@ -144,8 +146,8 @@ def convert_markdown_to_hwpx(doc, content: str, style_name: str = DEFAULT_STYLE)
                 code_lines.append(lines[i])
                 i += 1
             i += 1
-            doc.add_code_block(
-                "\n".join(code_lines), language=lang,
+            compat.add_code_block(
+                doc, "\n".join(code_lines), language=lang,
                 font=s.get("code_font", "D2Coding"),
                 font_size=s["code_height"], bg_color=s["code_bg"],
                 text_color=s["code_text"], border_color=s["code_border"],
@@ -266,7 +268,7 @@ def _handle_bullet_list(doc, lines: list[str], i: int, s: dict) -> tuple[int, in
         i += 1
     chars = s["bullet_chars"]
     if any(level > 0 for level, _ in bullet_items):
-        doc.add_nested_bullet_list(bullet_items, bullet_chars=chars)
+        compat.add_nested_bullet_list(doc, bullet_items, bullet_chars=chars)
     else:
         doc.add_bullet_list([text for _, text in bullet_items], bullet_char=chars[0])
     return len(bullet_items), i
@@ -282,7 +284,7 @@ def _handle_numbered_list(doc, lines: list[str], i: int) -> tuple[int, int]:
         num_items.append((indent_level, strip_inline_md(nm.group(2))))
         i += 1
     if any(level > 0 for level, _ in num_items):
-        doc.add_nested_numbered_list(num_items)
+        compat.add_nested_numbered_list(doc, num_items)
     else:
         doc.add_numbered_list([text for _, text in num_items])
     return len(num_items), i

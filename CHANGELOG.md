@@ -15,11 +15,23 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `pip install "pyhwpxlib[preview]"` left `pyhwpxlib png` failing with
   "render_to_png requires cairosvg".
 
+- Legacy harness (`hwpx-harness/agent-harness`, `cli-anything-hwpx`):
+  a fresh install failed on `document new` and `convert`, because it
+  pulled `python-hwpx` 7.x from PyPI while the code needs the
+  `ratiertm/python-hwpx` fork. The dependency now points at that fork,
+  pinned to a commit. `structure code-block`, `nested-bullet-list`,
+  `nested-numbered-list` and Markdown conversion fall back to plain
+  paragraphs where the fork lacks the native method;
+  `table set-gradient` reports that it is unavailable.
+
 ### Docs
 
 - `README.md`: installation and quick start now describe `pyhwpxlib`
   (`pip install pyhwpxlib`); the `cli-anything-hwpx` sections are marked
   as the legacy harness with its real path.
+- `README_KO.md`: the CLI section listed commands the `pyhwpxlib` CLI
+  does not have (`document new`, `style add`, ...) and `unpack` / `pack`
+  without `-o`. Both now show commands that run.
 
 ---
 
