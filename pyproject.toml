@@ -31,7 +31,7 @@ hwp = ["olefile>=0.46"]
 images = ["Pillow>=9.0"]
 lxml = ["lxml>=4.9"]
 mcp = ["fastmcp>=0.1"]
-preview = ["wasmtime>=20.0", "resvg-py>=0.1", "fonttools>=4.0"]
+preview = ["wasmtime>=20.0", "resvg-py>=0.1", "fonttools>=4.0", "cairosvg>=2.5"]
 all = [
     "olefile>=0.46",
     "Pillow>=9.0",
@@ -40,6 +40,7 @@ all = [
     "wasmtime>=20.0",
     "resvg-py>=0.1",
     "fonttools>=4.0",
+    "cairosvg>=2.5",
 ]
 
 [project.scripts]

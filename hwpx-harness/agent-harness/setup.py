@@ -30,7 +30,9 @@ setup(
     install_requires=[
         "click>=8.0.0",
         "prompt-toolkit>=3.0.0",
-        "python-hwpx>=2.8.0",
+        # The harness uses APIs that exist only in this fork; PyPI's
+        # python-hwpx (7.x) removed or never had them.
+        "python-hwpx @ git+https://github.com/ratiertm/python-hwpx.git@b38a231bdf1549318ec7a1bb82ce9fa2cc07f4d8",
     ],
     extras_require={
         "dev": [
